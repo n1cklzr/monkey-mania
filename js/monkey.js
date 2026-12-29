@@ -188,5 +188,5 @@ export class Monkey {
     const half = (len * stretch) / 2, E = S.clone().addScaledVector(d, half).addScaledVector(pole, Math.sqrt(Math.max(0, L * L - half * half)));
     for (const [m, A, B] of [[a.up, S, E], [a.low, E, W]]) { const v = new T.Vector3().subVectors(B, A), l = v.length(); m.position.copy(A).addScaledVector(v, 0.5); m.quaternion.setFromUnitVectors(UP, v.normalize()); m.scale.y = l / (ARM + 0.06); }
   }
-  soot(on) { this.tint.color.set(on ? '#5b5068' : '#ffffff'); }
+  soot(on) { this.tint.color.set(on ? '#8f98b8' : '#ffffff'); }
 }
