@@ -113,7 +113,7 @@ function close() { dialog = ''; dlg.innerHTML = ''; if (room) room.paused = fals
 let tab = 0, wheel = null, cat = 'sign';
 function hud() {
   const r = me(), man = r === 'mute' && room && manual();
-  base.innerHTML = `<div class="hud"><div class="tl"><div class="strikes" id="st"></div><div class="pill">${esc(state.name)}</div></div><div class="corner-r">${tools()}</div>${r === 'blind' ? '<div class="glow"></div>' : ''}<div id="act"></div>${man ? `<div class="book" id="book"><div class="tabs">${types().map((t, i) => `<button data-do="tab" data-a="${i}">${MODS[t]}</button>`).join('')}</div><div class="page" id="page"></div></div><div class="note" id="note" hidden></div><div class="zipbar"><button class="btn pink" data-do="wheel" data-a="sign">Gestures${coarse ? '' : '<kbd>E</kbd>'}</button><button class="btn teal" data-do="wheel" data-a="num">Numbers${coarse ? '' : '<kbd>Q</kbd>'}</button></div>` : ''}</div>`;
+  base.innerHTML = `<div class="hud"><div class="tl"><div class="strikes" id="st"></div>${r === 'deaf' ? '<div class="pill ck" id="ck"></div>' : ''}<div class="pill">${esc(state.name)}</div></div><div class="corner-r">${tools()}</div>${r === 'blind' ? '<div class="glow"></div>' : ''}<div id="act"></div>${man ? `<div class="book" id="book"><div class="tabs">${types().map((t, i) => `<button data-do="tab" data-a="${i}">${MODS[t]}</button>`).join('')}</div><div class="page" id="page"></div></div><div class="note" id="note" hidden></div><div class="zipbar"><button class="btn pink" data-do="wheel" data-a="sign">Gestures${coarse ? '' : '<kbd>E</kbd>'}</button><button class="btn teal" data-do="wheel" data-a="num">Numbers${coarse ? '' : '<kbd>Q</kbd>'}</button></div>` : ''}</div>`;
   if (man) page(Math.min(tab, types().length - 1)); strikes(); actions();
 }
 let manKey, man;
@@ -137,7 +137,7 @@ function actions(force) {
 // ---------- the emote wheel ----------
 function openWheel(c = cat, held = false) {
   if (!live() || me() !== 'mute') return; cat = c;
-  const items = cat === 'num' ? COUNT.map((g, i) => [g, i, 9, 39]) : [...WORK.map((g, i) => [g, i, 8, 24]), ...SILLY.filter((g) => save.cheeky || g !== 'rude').map((g, i, a) => [g, i, a.length, 40.5])];
+  const items = cat === 'num' ? COUNT.map((g, i) => [g, i, 9, 39]) : [...WORK.map((g, i) => [g, i, 8, 24]), ...SILLY.filter((g) => save.cheeky || g !== 'rude').map((g, i, a) => [g, i + 0.5, a.length, 40.5])];
   wheel = { held, pick: null }; float.querySelector('.wheel')?.remove();
   float.insertAdjacentHTML('beforeend', `<div class="wheel ${cat === 'num' ? 'nums' : ''}">${items.map(([g, i, n, r]) => { const a = i / n * Math.PI * 2 - Math.PI / 2; return `<button class="em ${SILLY.includes(g) ? 'silly' : ''}" data-em="${g}" style="left:${50 + Math.cos(a) * r}%;top:${50 + Math.sin(a) * r}%;${face(g)}"><span>${GESTURES[g].name}</span></button>`; }).join('')}<div class="mid"><button class="btn s ${cat === 'sign' ? 'on' : ''}" data-do="cat" data-a="sign">Gestures</button><button class="btn s ${cat === 'num' ? 'on' : ''}" data-do="cat" data-a="num">Numbers</button></div></div>`);
 }
@@ -164,7 +164,7 @@ function drawLines(now) {
     const txt = now < l.until ? l.text : '';
     if (!txt) { l.el?.remove(); lines.delete(who); continue; }
     const cap = r === 'blind' || who === r, html = (cap ? `<small>${who === r ? 'You' : who === 'bomb' ? 'Speaker' : NAMES[who]}</small>` : '') + esc(txt);
-    if (!l.el || l.html !== html) { l.el?.remove(); l.el = document.createElement('div'); l.el.className = (cap ? `cap ${who === r && r === 'deaf' ? 'you' : ''}` : `say pop ${r === 'deaf' ? 'mum' : ''}`); l.el.innerHTML = html; l.html = html; if (cap) float.querySelectorAll('.cap').forEach((x) => x !== l.el && x.remove()); float.append(l.el); }
+    if (!l.el || l.html !== html) { l.el?.remove(); l.el = document.createElement('div'); l.el.className = (cap ? `cap ${who === r && r === 'deaf' ? 'you' : txt.length > 44 ? 'long' : ''}` : `say pop ${r === 'deaf' ? 'mum' : ''}`); l.el.innerHTML = html; l.html = html; if (cap) float.querySelectorAll('.cap').forEach((x) => x !== l.el && x.remove()); float.append(l.el); }
     if (cap) continue;
     const q = stage.project(who === 'bomb' ? stage.bomb.toWorld(0, 0.5, 0) : stage.headOf(who)), w = l.el.offsetWidth, h = l.el.offsetHeight, right = r === 'mute' ? W * 0.49 : W;
     l.el.style.transform = `translate(${Math.max(8, Math.min(right - w - 8, q.x - w / 2))}px, ${Math.max(H * 0.12, Math.min(H * 0.8, q.y - h - 14))}px)`;
@@ -176,9 +176,9 @@ function heard(role, v) {
   const [k, a, b, c] = v.split(':');
   if (k === 'g') { stage.cast.mute.gesture(a === 'rude' && !save.cheeky ? 'no' : a); sfx.gesture(); return; }
   if (!state) return;
-  if (k === 'f') say('deaf', `${cap1(SLOTS[state.mods.length][+a])}. ${describe(state.mods[+a])}`, 9000, true);
+  if (k === 'f') say('deaf', (state.mods.length > 1 ? cap1(SLOTS[state.mods.length][+a]) + '. ' : '') + describe(state.mods[+a]), 9000, true);
   else if (k === 'o') { if (state.mods[+a]) say('deaf', orderText(state.mods, +a, +b, c), 4200); }
-  else if (v.startsWith('b:at')) { const m = state.mods[+b]; if (m) say('blind', `I'm touching ${feel(m, +c)}, ${SLOTS[state.mods.length][+b]}!`, 4500); }
+  else if (v.startsWith('b:at')) { const m = state.mods[+b]; if (m) say('blind', `I'm touching ${feel(m, +c)}${state.mods.length > 1 ? ', ' + SLOTS[state.mods.length][+b] : ''}!`, 4500); }
   else say(role, SAYS[v] || '...', 2600);
 }
 const tok = (v) => room?.send({ t: 'tok', v });
@@ -303,7 +303,7 @@ function release() { holding = false; room?.send({ t: 'release' }); }
 function feelNow() {
   const o = stage.pick(...ptr), el = $('#touch'), was = over; over = o; if (!el) return;
   if (o.board) { stage.paw = o.board; if (state.aim) state.aim = null; const now = performance.now(); if (now - lastPaw > 70) { lastPaw = now; room.send({ t: 'paw', x: +o.board[0].toFixed(3), y: +o.board[1].toFixed(3) }); } }
-  el.hidden = !o.id; if (o.id) { el.textContent = `${feel(state.mods[o.mi], o.id)} (${SLOTS[state.mods.length][o.mi]})`; el.style.transform = `translate(${Math.min(W - el.offsetWidth - 8, ptr[0] + 22)}px, ${Math.max(6, ptr[1] - el.offsetHeight - 18)}px)`; if (was?.id !== o.id || was?.mi !== o.mi) sfx.feel(); }
+  el.hidden = !o.id; if (o.id) { el.textContent = feel(state.mods[o.mi], o.id) + (state.mods.length > 1 ? ` (${SLOTS[state.mods.length][o.mi]})` : ''); el.style.transform = `translate(${Math.min(W - el.offsetWidth - 8, ptr[0] + 22)}px, ${Math.max(6, ptr[1] - el.offsetHeight - 18)}px)`; if (was?.id !== o.id || was?.mi !== o.mi) sfx.feel(); }
 }
 
 // ---------- keyboard ----------
@@ -325,6 +325,7 @@ stage.r.setAnimationLoop((now) => {
   const dt = Math.min(0.05, (now - last) / 1000), real = now - last; last = now;
   if (live() && me() === 'blind' && moved && !dialog) { feelNow(); moved = false; }
   if (friends()) for (const o of room.others()) if (voice.talking(o.id)) { stage.cast[o.role].talkT = 0.2; stage.ping = Math.min(stage.ping, 0.25); }
+  const ck = $('#ck'); if (ck && state) { const c = Math.ceil(state.time), x = `${Math.floor(c / 60)}:${String(c % 60).padStart(2, '0')}`; if (ck.textContent !== x) ck.textContent = x; }
   const g = $('.glow'); if (g) g.style.opacity = stage.cast.deaf.talkT > 0 ? 0.8 : 0;
   if (voice.on && me() && voice.level > 0.03) stage.cast[me()].talkT = 0.15;
   if (stage.state?.toy) toy.tick(dt);
@@ -332,7 +333,7 @@ stage.r.setAnimationLoop((now) => {
   if (save.quality === 'auto' && auto === 'medium' && real < 400 && ++frames > 60) { slow = slow * 0.97 + (real > 30 ? 0.03 : 0); if (slow > 0.6) { auto = 'low'; apply(); } }
 });
 addEventListener('beforeunload', () => room?.close());
-window.game = { stage, get room() { return room; }, get state() { return state; }, get screen() { return screen; } };
+window.game = { stage, voice, get room() { return room; }, get state() { return state; }, get screen() { return screen; } };
 layout(); stage.setQuality('medium'); apply(); show('menu'); $('#load').remove();
 const p = await portal.initPortal({ onMute: (v) => { audio.forceMute(v); voice.silenceAll(v); }, onJoin: (c) => join(cleanCode(c)), onNoChat: () => voice.forbid() });
 if ('instant' in p) { inPortal = true; if (p.name) save.name = cleanName(p.name); if (screen === 'menu' && !room) show('menu'); }

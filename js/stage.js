@@ -41,7 +41,7 @@ export class Stage {
     const conf = new T.PlaneGeometry(0.07, 0.045), ban = tube([[0, 0.12, 0], [0.05, 0.05, 0], [0.05, -0.05, 0], [0, -0.12, 0]], 0.03, 10, 8);
     this.confetti = new Bits(s, conf, 220, { colors: ['#ff3b52', '#ffd21f', '#35d45f', '#3b8dff', '#ff78b4', '#ffffff'], g: 1.6, drag: 1.1, life: 5, floor: true });
     this.bananas = new Bits(s, ban, 70, { colors: ['#ffd21f', '#ffe14d'], g: 6, life: 4, floor: true });
-    this.smoke = new Bits(s, ball(0.24, 1, 1, 1, 12), 60, { colors: ['#ffb03b', '#ff7a2f', '#6d6488', '#fff3d6', '#4a4166'], g: -0.7, drag: 2.4, life: 2.2, grow: 1 });
+    this.smoke = new Bits(s, ball(0.24, 1, 1, 1, 18), 60, { colors: ['#ffb03b', '#ff7a2f', '#6d6488', '#fff3d6', '#4a4166'], g: -0.7, drag: 3, life: 1.7, grow: 1 });
     this.sparks = new Bits(s, ball(0.02, 1, 1, 1, 6), 60, { colors: ['#ffd21f', '#ffffff', '#ff7a2f'], g: 6, life: 0.7 });
     this.ray = new T.Raycaster(); this.ray.layers.enableAll();
   }
@@ -114,7 +114,7 @@ export class Stage {
     this.bomb.event(ev);
     if (ev.e === 'strike') { this.shake = this.state.toy ? 0.2 : 0.6; this.flash = 1; const p = this.bomb.spot(ev.mi); this.sparks.emit(24, (q) => { q.p.copy(p); q.v.randomDirection().multiplyScalar(1.8); q.v.addScaledVector(this.bomb.normal(), 1.2); }); this.smoke.emit(4, (q) => { q.p.copy(p); q.s = 0.4; q.v.randomDirection().multiplyScalar(0.5); }); }
     if (ev.e === 'snip' || ev.e === 'solved') { const p = this.bomb.spot(ev.mi, ev.e === 'snip' ? ev.id : undefined); this.sparks.emit(ev.e === 'snip' ? 8 : 20, (q) => { q.p.copy(p); q.v.randomDirection().multiplyScalar(1.3); }); }
-    if (ev.e === 'boom') { this.shake = 2.2; this.flash = 2; const c = this.bomb.toWorld(0, 0, 0); this.bomb.root.visible = false; this.smoke.emit(46, (q) => { q.p.copy(c); q.v.randomDirection().multiplyScalar(3 + Math.random() * 3); q.s = 1 + Math.random() * 1.6; }); this.sparks.emit(50, (q) => { q.p.copy(c); q.v.randomDirection().multiplyScalar(5); }); for (const k in this.cast) { this.cast[k].soot(true); this.cast[k].wob = 2; } }
+    if (ev.e === 'boom') { this.shake = 2.2; this.flash = 2; const c = this.bomb.toWorld(0, 0, 0); this.bomb.root.visible = false; this.smoke.emit(40, (q) => { q.p.copy(c); q.v.randomDirection().multiplyScalar(3 + Math.random() * 3); q.s = 0.8 + Math.random() * 1.1; }); this.sparks.emit(50, (q) => { q.p.copy(c); q.v.randomDirection().multiplyScalar(5); }); for (const k in this.cast) { this.cast[k].soot(true); this.cast[k].wob = 2; } }
     if (ev.e === 'won') { this.party(); this.bomb.goal = 0; }
   }
   party() { this.confetti.emit(200, (q) => { q.p.set((Math.random() - 0.5) * 5, 3.2 + Math.random() * 1.2, (Math.random() - 0.5) * 4 - 0.4); q.v.set((Math.random() - 0.5) * 2, -Math.random(), (Math.random() - 0.5) * 2); }); }
@@ -134,7 +134,7 @@ export class Stage {
     if (playing) {
       const c = bomb.toWorld(0, 0, 0); cast.blind.look = [Math.sin(this.t * 0.8) * 0.15, 0.05]; cast.deaf.lookAt(cast.mute.act ? this.headOf('mute') : c); cast.mute.lookAt(this.headOf('deaf').add(V(0, -0.4, 0)));
       const tense = state.time < 30 ? 'panic' : null; for (const k in cast) cast[k].mood = this.oops > 0 ? 'panic' : tense || 'ok'; this.oops = Math.max(0, (this.oops || 0) - dt);
-    } else for (const k in cast) { const m = cast[k]; if (this.mode === 'menu' || this.mode === 'crew') { m.lookAt(this.cam.position); m.look[0] = m.look[0] * 0.55 + this.mouse[0] * (k === 'blind' ? 0 : 0.6); m.look[1] += this.mouse[1] * 0.4; } }
+    } else for (const k in cast) { const m = cast[k]; { m.lookAt(this.cam.position); m.look[0] = m.look[0] * 0.55 + this.mouse[0] * (k === 'blind' ? 0 : 0.6); m.look[1] += this.mouse[1] * 0.4; } }
     for (const k in cast) cast[k].tick(dt);
     for (const b of [this.confetti, this.bananas, this.smoke, this.sparks]) b.tick(dt);
     this.shake = Math.max(0, this.shake - dt * 1.5); this.flash = Math.max(0, this.flash - dt * 2.2); this.ping += dt;

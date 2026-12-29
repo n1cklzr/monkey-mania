@@ -94,6 +94,7 @@ input[type=range]::-moz-range-thumb { width: 1.6rem; height: 1.6rem; border-radi
 .say.mum { color: #8b82a8; font-style: italic; } .say::after { content: ''; position: absolute; left: calc(50% - .7rem); bottom: -1.05rem; border: .7rem solid #0000; border-top-color: var(--ink); border-bottom: 0; }
 .say.pop { animation: saypop .25s; } @keyframes saypop { from { scale: .6; } }
 .cap { position: absolute; left: 50%; bottom: 7.6rem; translate: -50%; max-width: 58rem; text-align: center; background: #fff; border-radius: 1.4rem; padding: .8rem 1.6rem; font: 400 2rem/1.2 Lilita; }
+.cap.long { font-size: 1.3rem; bottom: 6.4rem; max-width: 46rem; } .ck { font: 400 1.7rem/1 Lilita; color: #ff8fa0; min-width: 5.2rem; text-align: center; }
 .cap.you { top: 1.1rem; bottom: auto; font-size: 1.35rem; padding: .5rem 1.2rem; max-width: 38rem; } .cap.you small { display: inline; margin-right: .5rem; }
 .note { position: absolute; right: 14.4rem; top: .8rem; width: 26rem; min-height: 4.2rem; background: #fff; border: .25rem solid var(--ink); border-radius: 1rem; padding: .35rem .9rem; font-weight: 500; font-size: 1.15rem; line-height: 1.22; } .note b { color: #0b7d76; }
 .cap small { display: block; font: 700 1.12rem/1.2 Fredoka; color: #6a45f0; }

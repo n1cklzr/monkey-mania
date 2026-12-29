@@ -32,7 +32,7 @@ export class Sim {
   constructor(level, seed, emit = () => {}) {
     const def = levelDef(level, seed), r = rng(seed);
     this.emit = emit; this.manual = makeManual(seed, level); this.down = null;
-    this.state = { level, seed, name: def.name, time: def.time, total: def.time, strikes: 0, phase: 'play', wait: 3.5, focus: 0, aim: null, paw: [0, 0], grab: null, mods: def.mods.map((t) => makeModule(t, r, level, this.manual)) };
+    this.state = { level, seed, name: def.name, time: def.time, total: def.time, strikes: 0, phase: 'play', wait: 3.5, focus: 0, aim: null, paw: [0.1, -0.68], grab: null, mods: def.mods.map((t) => makeModule(t, r, level, this.manual)) };
   }
   static resume(state, emit) { const s = new Sim(state.level, state.seed, emit); s.state = state; s.release(); return s; }
 

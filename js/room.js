@@ -16,7 +16,7 @@ export const NAMES = { deaf: 'Echo', mute: 'Zip', blind: 'Bump' };
 
 // Which signals each seat may send. Zip has no way to say words, on purpose.
 const six = [0, 1, 2, 3, 4, 5], acts = ['press', 'hold', 'let', 'x1', 'x2', 'x3', 'x4', 'x5', 'x6', 'x7', 'x8', 'x9'];
-const ALLOWED = {
+export const ALLOWED = {
   mute: new Set([...WORK, ...SILLY, ...COUNT].map((g) => 'g:' + g)),
   deaf: new Set(['q:again', 'q:hurry', 'q:nice', 'q:stop', ...six.map((i) => 'f:' + i), ...six.flatMap((i) => [1, 2, 3, 4, 5, 6].flatMap((p) => acts.map((x) => `o:${i}:${p}:${x}`)))]),
   blind: new Set(['b:what', 'b:done', 'b:help', 'b:ok', ...six.flatMap((i) => [1, 2, 3, 4, 5, 6].map((p) => `b:at:${i}:${p}`))]),

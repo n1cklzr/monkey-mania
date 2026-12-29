@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Sim, LEVELS, levelDef } from '../js/sim.js';
+import { ALLOWED } from '../js/room.js';
 import { Bots } from '../js/bots.js';
 import { makeManual, makeModule, partIds, route, wireAnswer, describe, orderText, feel, rng, TYPES, LIGHTS, WORDS, SYMBOLS } from '../js/rules.js';
 
 function play(level, seed) {
   const log = []; let bots;
   const sim = new Sim(level, seed, (e) => bots?.event(e));
-  bots = new Bots({ sim: () => sim, isBot: () => true, setFocus: (i) => { sim.state.focus = i; }, send: (r, t) => { log.push(t); bots.on(r, t); } });
+  bots = new Bots({ sim: () => sim, isBot: () => true, setFocus: (i) => { sim.state.focus = i; }, send: (r, t) => { assert.ok(ALLOWED[r].has(t), `${r} may not send ${t}`); log.push(t); bots.on(r, t); } });
   for (let i = 0; i < 40000 && sim.state.phase === 'play'; i++) { sim.tick(1 / 30); bots.tick(1 / 30); }
   return { sim, log };
 }

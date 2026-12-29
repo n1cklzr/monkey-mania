@@ -108,13 +108,14 @@ export function describe(m) {
   }
 }
 export function orderText(mods, mi, id, act) {
-  const m = mods[mi], where = SLOTS[mods.length][mi], At = where[0].toUpperCase() + where.slice(1);
-  if (act === 'hold') return `${At}: hold the button down!`;
+  const m = mods[mi], where = SLOTS[mods.length][mi], At = where[0].toUpperCase() + where.slice(1) + ': ';
+  const line = (x) => (mods.length === 1 ? x[0].toUpperCase() + x.slice(1) : At + x) + '!';
+  if (act === 'hold') return line('hold the button down');
   if (act === 'let') return 'LET GO NOW!';
   const times = +act.slice(1);
-  if (act[0] === 'x') return m.type === 'dial' ? `${At}: turn the dial ${times} click${times > 1 ? 's' : ''}!` : `${At}: tap the button ${['', 'once', 'twice', 'three times', 'four times'][times] || times + ' times'}!`;
+  if (act[0] === 'x') return m.type === 'dial' ? line(`turn the dial ${times} click${times > 1 ? 's' : ''}`) : line(`tap the button ${['', 'once', 'twice', 'three times', 'four times'][times] || times + ' times'}`);
   const what = { wires: `cut wire ${id}`, button: 'tap the button once', switches: id === 5 ? 'pull the lever' : `flip switch ${id}`, symbols: `press key ${id}`, dial: id === 1 ? 'turn the dial one click' : 'press SET', disco: `hit pad ${id}`, maze: `press the ${DIRS[id - 1]} arrow`, radio: id === 5 ? 'press the speaker' : `press button ${id}` }[m.type];
-  return `${At}: ${what}!`;
+  return line(what);
 }
 // What a blindfolded monkey feels. Never mentions colours, words or pictures.
 export function feel(m, id) {
