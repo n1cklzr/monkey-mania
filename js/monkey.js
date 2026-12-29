@@ -38,8 +38,6 @@ export const GESTURES = {
   clap: { name: 'Clap', f: (t) => ({ ...both(hand([-0.06 - Math.abs(Math.sin(t * 10)) * 0.2, 1.24, 0.5], [0.3, H, 0], [0.2, 0, 0, 0, 0])), mood: 'happy' }) },
   dance: { name: 'Dance', f: (t) => ({ R: hand([-0.5, 1.45 + Math.sin(t * 8) * 0.25, 0.3], [0, 0, 0.3], POINT), L: mir(hand([-0.5, 1.45 - Math.sin(t * 8) * 0.25, 0.3], [0, 0, 0.3], POINT)), tilt: Math.sin(t * 8) * 0.2, hop: Math.abs(Math.sin(t * 8)) * 0.07, mood: 'happy' }) },
 };
-export const WORK = ['up', 'right', 'down', 'left', 'cut', 'press', 'hold', 'stop'];
-export const SILLY = ['yes', 'no', 'shrug', 'beg', 'clap', 'dance', 'facepalm', 'rude'];
 for (let n = 1; n <= 9; n++) {
   GESTURES['n' + n] = { name: String(n), f: (t) => {
     const y = 1.52 + Math.sin(t * 5) * 0.02, a = hand([-0.5, y, 0.36], [0, 0, 0.08], fingersFor(Math.min(n, 5)));
@@ -136,6 +134,12 @@ export class Monkey {
   }
   bakeHand(h) { for (const f of h.fingers) { live(f.root); bake(f.mid); live(f.mid); bake(f.root); } bake(h); }
   gesture(name) { this.act = GESTURES[name] ? name : null; this.actT = 0; this.squash = 0.6; }
+  // Put the right index fingertip on a world position. `push` stretches it a little further.
+  reachTo(v, push = 0) {
+    const p = this.root.worldToLocal(v.clone()), rot = [H * 0.72, 0, 0.12], d = tmp.set(0, 1, 0).applyEuler(eul.set(...rot)), off = new T.Vector3(0.135, 0, 0).applyEuler(eul);
+    p.addScaledVector(d, -0.42 + push).sub(off); this.reach = { p: p.toArray(), r: rot, f: POINT, s: 0 };
+  }
+  lookAt(v, k = 1) { const p = this.root.worldToLocal(v.clone()); p.y -= 1.65; this.look = [Math.max(-1.1, Math.min(1.1, Math.atan2(p.x, p.z))) * k, Math.max(-0.5, Math.min(0.5, -Math.atan2(p.y, Math.hypot(p.x, p.z)))) * k]; }
   poke() { this.wob = 1; this.squash = 1; }
   // Make it a first-person body: keep only the arms.
   own(on) { this.head.visible = this.body.visible = !on; }

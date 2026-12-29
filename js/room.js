@@ -2,34 +2,34 @@
 // The host talks to itself through the same messages guests get, so the UI has a single code path.
 import { Sim } from './sim.js';
 import { Bots } from './bots.js';
-import { COLORS, TEXTURES, TYPES, POSES } from './modules.js';
+import { WORK, SILLY, COUNT } from './rules.js';
 
-const PREFIX = 'monkeymania-v1-';
+const PREFIX = 'monkeymania-v2-';
 const PUBLIC_ROOMS = 6;
-export const ROLES = ['what', 'hush', 'bump'];
+export const ROLES = ['deaf', 'mute', 'blind'];
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 export const newCode = () => Array.from({ length: 5 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');
 export const cleanCode = (s) => String(s || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 5);
 export const cleanName = (s) => String(s || '').replace(/[^\w .-]/g, '').trim().slice(0, 18) || 'Monkey';
 
-// Which signals each seat may send. Hush and What have no way to speak, on purpose.
-const list = (k, a) => a.map((x) => `${k}:${x}`);
-const MIME = [...list('c', COLORS), ...list('n', [1, 2, 3, 4, 5]), ...list('p', ['00', ...POSES]), ...list('a', ['tap', 'hold', 'yes', 'no', 'again', 'panic'])];
-export const SAY = { now: 'What now?', this: 'This one?', got: 'Got it!', help: 'HELP!' };
+export const NAMES = { deaf: 'Echo', mute: 'Zip', blind: 'Bump' };
+
+// Which signals each seat may send. Zip has no way to say words, on purpose.
+const six = [0, 1, 2, 3, 4, 5], acts = ['press', 'hold', 'let', 'x1', 'x2', 'x3', 'x4', 'x5', 'x6', 'x7', 'x8', 'x9'];
 const ALLOWED = {
-  hush: new Set(MIME),
-  what: new Set([...MIME, ...list('m', TYPES), ...list('t', ['left', 'right', 'up', 'down', 'go', 'hold', 'stop'])]),
-  bump: new Set(list('s', [...TEXTURES, ...Object.keys(SAY)])),
+  mute: new Set([...WORK, ...SILLY, ...COUNT].map((g) => 'g:' + g)),
+  deaf: new Set(['q:again', 'q:hurry', 'q:nice', 'q:stop', ...six.map((i) => 'f:' + i), ...six.flatMap((i) => [1, 2, 3, 4, 5, 6].flatMap((p) => acts.map((x) => `o:${i}:${p}:${x}`)))]),
+  blind: new Set(['b:what', 'b:done', 'b:help', 'b:ok', ...six.flatMap((i) => [1, 2, 3, 4, 5, 6].map((p) => `b:at:${i}:${p}`))]),
 };
 
 // Strangers send us these, and parts end up in markup: anything with odd characters is dropped whole.
 function harmless(v, depth = 0) {
   if (v === null || typeof v === 'boolean') return true;
   if (typeof v === 'number') return Number.isFinite(v);
-  if (typeof v === 'string') return v.length <= 60 && /^[\w '.,!:-]*$/.test(v);
+  if (typeof v === 'string') return v.length <= 60 && /^[\w '.,!?:-]*$/.test(v);
   if (typeof v !== 'object' || depth > 7) return false;
   const e = Object.entries(v);
-  return e.length <= 60 && e.every(([k, x]) => /^\w+$/.test(k) && harmless(x, depth + 1));
+  return e.length <= 80 && e.every(([k, x]) => /^\w+$/.test(k) && harmless(x, depth + 1));
 }
 
 const later = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -47,7 +47,7 @@ export class Room {
   // cb: { msg(m), lost(reason), status(text) }
   constructor(name, cb) {
     this.name = cleanName(name); this.cb = cb; this.conns = new Map(); this.closed = false; this.paused = false;
-    this.seats = { what: null, hush: null, bump: null }; this.isHost = false; this.code = null; this.pub = false; this.talk = true;
+    this.seats = { deaf: null, mute: null, blind: null }; this.isHost = false; this.code = null; this.pub = false;
   }
 
   // ---------- getting into a room ----------
@@ -68,10 +68,15 @@ export class Room {
     if (!this.closed) this.host(null, want, level, 'game');
   }
 
-  async create(level) {
-    for (let i = 0; i < 3; i++) {
-      const code = newCode();
-      try { const p = await openPeer(PREFIX + code); this.code = code; this.host(p, 'what', level, 'lobby'); return true; } catch { /* try another code */ }
+  // Play alone with bots; invite() opens the same room to friends later.
+  solo(seat, level) { this.host(null, seat, level, 'lobby'); }
+  async invite() {
+    if (this.code) return true;
+    for (let i = 0; i < 3 && !this.closed; i++) {
+      const code = newCode(), p = await openPeer(PREFIX + code).catch(() => null);
+      if (!p) continue;
+      if (this.closed || this.code) { p.destroy(); return !!this.code; }
+      this.code = code; this.listen(p); this.snap(); return true;
     }
     return false;
   }
@@ -107,7 +112,7 @@ export class Room {
   host(peer, seat, level, mode, state) {
     this.isHost = true; this.peer = peer; this.id = 'host'; this.mode = mode; this.level = level;
     this.up = null; this.conns.clear();
-    this.seats = { what: null, hush: null, bump: null };
+    this.seats = { deaf: null, mute: null, blind: null };
     this.seats[seat] = { id: 'host', name: this.name };
     this.bots = new Bots({
       sim: () => this.sim, isBot: (r) => !this.seats[r],
@@ -115,18 +120,22 @@ export class Room {
     });
     if (state) { this.sim = Sim.resume(state, (e) => this.event(e)); this.level = state.level; this.mode = 'game'; }
     else if (mode === 'game') this.startLevel(level);
-    peer?.on('connection', (c) => this.welcome(c));
-    peer?.on('disconnected', () => setTimeout(() => { if (!this.closed && !peer.destroyed) peer.reconnect(); }, 2500));
+    if (peer) this.listen(peer);
     this.lastTick = performance.now(); this.sinceSnap = 1;
     clearInterval(this.loop);
     this.loop = setInterval(() => this.hostTick(), 33);
     this.snap();
   }
 
+  listen(peer) {
+    this.peer = peer; peer.on('connection', (c) => this.welcome(c));
+    peer.on('disconnected', () => setTimeout(() => { if (!this.closed && !peer.destroyed) peer.reconnect(); }, 2500));
+  }
+
   startLevel(level) {
     this.level = level; this.mode = 'game';
     this.sim = new Sim(level, (Math.random() * 2 ** 31) | 0, (e) => this.event(e));
-    this.bots.reset(); this.bots.sig = null;
+    this.bots.reset();
     this.snap();
   }
 
@@ -149,8 +158,8 @@ export class Room {
       const role = free.includes(md.want) ? md.want : free[0], name = cleanName(md.name);
       c.heard = Date.now(); this.conns.set(c.peer, c);
       this.seats[role] = { id: c.peer, name };
-      if (role === 'bump') this.sim?.release();
-      this.snap(); this.toAll({ t: 'note', x: `${name} is now ${role[0].toUpperCase() + role.slice(1)}` });
+      if (role === 'blind') this.sim?.release();
+      this.snap(); this.toAll({ t: 'note', x: `${name} is now ${NAMES[role]}!` });
     });
     c.on('data', (m) => { if (!this.conns.has(c.peer)) return; c.heard = Date.now(); if (m && harmless(m)) this.handle(c.peer, m); });
     c.on('close', () => this.drop(c.peer));
@@ -163,7 +172,7 @@ export class Room {
     const r = this.roleOf(id);
     if (r) {
       const n = this.seats[r].name; this.seats[r] = null;
-      if (r === 'bump') this.sim?.release();
+      if (r === 'blind') this.sim?.release();
       this.toAll({ t: 'note', x: `${n} left. A bot took over.` });
     }
     this.snap();
@@ -177,7 +186,7 @@ export class Room {
   roleOf(id) { return ROLES.find((r) => this.seats[r]?.id === id); }
   snap() {
     this.sinceSnap = 0;
-    this.toAll({ t: 'snap', mode: this.mode, seats: this.seats, level: this.level, talk: this.talk, state: this.sim?.state || null });
+    this.toAll({ t: 'snap', mode: this.mode, seats: this.seats, level: this.level, state: this.sim?.state || null });
   }
   toAll(m) {
     for (const c of this.conns.values()) if (c.open) c.send(m);
@@ -196,15 +205,14 @@ export class Room {
       const now = performance.now(), last = (this.lastTok ||= {});
       if (now - (last[role] || 0) < 90) return;
       last[role] = now; this.signal(role, m.v);
-    } else if (m.t === 'arms' && (role === 'what' || role === 'hush') && Array.isArray(m.a) && m.a.length === 4 && m.a.every((x) => typeof x === 'number' && x > -60 && x < 440)) this.toAll({ t: 'arms', role, a: m.a });
-    else if (role === 'bump' && live && m.t === 'paw' && typeof m.x === 'number' && typeof m.y === 'number') sim.movePaw(m.x, m.y);
-    else if (role === 'bump' && live && m.t === 'press') { sim.press(); this.sinceSnap = 1; }
-    else if (role === 'bump' && m.t === 'release') { sim?.release(); this.sinceSnap = 1; }
-    else if (role === 'what' && live && m.t === 'focus' && sim.state.mods[m.i]) { sim.state.focus = m.i; this.signal('what', 'm:' + sim.state.mods[m.i].type); }
+    } else if (role === 'blind' && live && m.t === 'paw' && Math.abs(m.x) <= 1.2 && Math.abs(m.y) <= 1) { sim.state.paw = [m.x, m.y]; sim.state.aim = null; this.toAll({ t: 'paw', x: m.x, y: m.y }); }
+    else if (role === 'blind' && live && m.t === 'press') { sim.press(m.mi, m.id); this.sinceSnap = 1; }
+    else if (role === 'blind' && m.t === 'release') { sim?.release(); this.sinceSnap = 1; }
+    else if (role === 'deaf' && live && m.t === 'focus' && sim.state.mods[m.i]) { sim.state.focus = m.i; this.sinceSnap = 1; }
     else if (m.t === 'seat' && !live && ROLES.includes(m.r) && role && !this.seats[m.r]) { this.seats[m.r] = this.seats[role]; this.seats[role] = null; this.snap(); }
     else if (m.t === 'next' && this.mode === 'game' && sim && !live) this.startLevel(this.level + (sim.state.phase === 'won' ? 1 : 0));
     else if (id === 'host' && m.t === 'level' && this.mode === 'lobby') { this.level = m.i; this.snap(); }
-    else if (id === 'host' && m.t === 'talk' && !live) { this.talk = !this.talk; this.snap(); }
+    else if (id === 'host' && m.t === 'lobby' && !live) { this.mode = 'lobby'; this.level = m.i ?? this.level; this.sim = null; this.snap(); }
     else if (id === 'host' && m.t === 'start' && this.mode === 'lobby') this.startLevel(this.level);
     else if (id === 'host' && m.t === 'shuffle' && !live) {
       const s = ROLES.map((r) => this.seats[r]); ROLES.forEach((r, i) => { this.seats[r] = s[(i + 1) % 3]; }); this.snap();
@@ -218,7 +226,7 @@ export class Room {
   }
   receive(m) {
     if (this.closed) return;
-    if (m.t === 'snap') { this.last = m; if (!this.isHost) { this.seats = m.seats; this.mode = m.mode; this.level = m.level; this.talk = m.talk !== false; } }
+    if (m.t === 'snap') { this.last = m; if (!this.isHost) { this.seats = m.seats; this.mode = m.mode; this.level = m.level; } }
     this.cb.msg(m);
   }
 
@@ -226,7 +234,7 @@ export class Room {
   async hostGone() {
     if (this.closed || this.isHost || this.moving) return;
     this.moving = true; clearInterval(this.beat);
-    const { last, id, code } = this, me = this.roleOf(id) || 'what';
+    const { last, id, code } = this, me = this.roleOf(id) || 'deaf';
     const left = ROLES.filter((r) => this.seats[r] && this.seats[r].id !== 'host');
     this.peer?.destroy();
     const state = last?.mode === 'game' ? last.state : null, mode = last?.mode || 'game';

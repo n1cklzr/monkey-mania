@@ -1,14 +1,13 @@
 // Voice chat for friends' rooms: a direct audio call between each pair of players.
 //
 // The monkeys' limits are applied by whoever is speaking: each listener gets their own feed, which is
-// the real mic, a muffled copy, or silence. What can't un-muffle Bump, because clear audio never arrives.
+// the real mic, a muffled copy, or silence. Echo can't un-muffle Bump, because clear audio never arrives.
 import { context } from './audio.js';
 
-export const hears = (from, to, playing, whatTalks) => {
+export const hears = (from, to, playing) => {
   if (!playing) return 'clear';                       // between bombs everybody can shout at each other
-  if (from === 'hush') return 'none';
-  if (to === 'what') return 'muffled';
-  return from === 'what' && !whatTalks ? 'none' : 'clear';
+  if (from === 'mute') return 'none';
+  return to === 'deaf' ? 'muffled' : 'clear';
 };
 
 export class Voice {
@@ -21,12 +20,12 @@ export class Voice {
   }
 
   // Called with every snapshot. others: [{ id, role }] using real peer ids.
-  sync({ peer, me, others, playing, whatTalks }) {
+  sync({ peer, me, others, playing }) {
     if (peer !== this.peer) {
       this.hangUp(); this.peer = peer;
       peer?.on('call', (call) => this.answer(peer, call));
     }
-    this.others = others; this.rule = { me, playing, whatTalks };
+    this.others = others; this.rule = { me, playing };
     if (!peer || !this.allowed) return;
     for (const id of this.calls.keys()) if (!others.some((o) => o.id === id)) this.drop(id);
     const now = Date.now();
@@ -51,7 +50,7 @@ export class Voice {
     this.calls.set(id, c);
     call.on('stream', (s) => {
       if (c.audio) return;
-      c.audio = new Audio(); c.audio.srcObject = s; c.audio.muted = this.silenced || this.muted.has(id);
+      c.audio = new Audio(); c.audio.srcObject = s; c.audio.muted = this.silenced || this.muted.has(id); c.audio.volume = this.volume ?? 1;
       c.audio.play().catch(() => {}); this.route(); this.onChange();
     });
     const gone = () => { if (this.calls.get(id) === c) this.drop(id); };
@@ -99,7 +98,7 @@ export class Voice {
       const c = this.calls.get(o.id), snd = c?.call.peerConnection?.getSenders().find((x) => x.track?.kind === 'audio' || x === c.sender);
       if (!snd) continue;
       c.sender = snd;
-      const want = this.mic ? hears(this.rule.me, o.role, this.rule.playing, this.rule.whatTalks) : 'none';
+      const want = this.mic ? hears(this.rule.me, o.role, this.rule.playing) : 'none';
       const track = want === 'clear' ? this.mic.clear : want === 'muffled' ? this.mic.muffled : this.silence().getAudioTracks()[0];
       if (snd.track !== track) snd.replaceTrack(track).catch(() => {});
       c.feed = want;
@@ -107,7 +106,7 @@ export class Voice {
   }
 
   // Can anybody hear me at the moment? Used for the mic button.
-  heard() { return !!this.rule && this.others.some((o) => hears(this.rule.me, o.role, this.rule.playing, this.rule.whatTalks) !== 'none'); }
+  heard() { return !!this.rule && this.others.some((o) => hears(this.rule.me, o.role, this.rule.playing) !== 'none'); }
 
   poll() {
     for (const c of this.calls.values()) {
@@ -122,7 +121,7 @@ export class Voice {
 
   mutePerson(id, on) { if (on) this.muted.add(id); else this.muted.delete(id); this.volumes(); }
   silenceAll(on) { this.silenced = on; this.volumes(); }
-  volumes() { for (const [id, c] of this.calls) if (c.audio) c.audio.muted = this.silenced || this.muted.has(id); this.onChange(); }
+  volumes() { for (const [id, c] of this.calls) if (c.audio) { c.audio.muted = this.silenced || this.muted.has(id); c.audio.volume = this.volume ?? 1; } this.onChange(); }
   forbid() { this.allowed = false; this.leave(); }
   leave() { this.on = false; this.stopMic(); this.hangUp(); this.peer = null; this.rule = null; this.others = []; this.muted.clear(); this.onChange(); }
 }

@@ -4,9 +4,9 @@ import { T, mesh, group, at, box, ball, cyl, pill, ring, tube, toon, freshToon, 
 const H = Math.PI / 2;
 // Where everyone sits. The bomb faces Bump and Echo; Zip only ever sees its back.
 export const SEATS = {
-  blind: { x: 0, z: -1.42, yaw: 0 },
+  blind: { x: 0.02, z: -1.5, yaw: 0 },
   deaf: { x: 1.74, z: -0.84, yaw: -1.3 },
-  mute: { x: -2.4, z: 0.02, yaw: 1.75 },
+  mute: { x: -2.4, z: -0.16, yaw: 1.72 },
 };
 export const BOMB_AT = { x: 0, y: 0.98, z: 0.24, yaw: Math.PI - 0.42 };
 
@@ -92,7 +92,7 @@ export function makeShip() {
 
   // the duck
   const duck = group(mesh(ball(0.12, 1.2, 0.85, 1), '#ffd23f', 0.011), at(mesh(ball(0.085), '#ffd23f', 0.011), 0.09, 0.14, 0), at(mesh(ball(0.045, 1.2, 0.5, 1, 12), '#ff7a2f', 0.008), 0.18, 0.13, 0), at(mesh(ball(0.014, 1, 1, 1, 8), INK, 0), 0.14, 0.17, 0.055), at(mesh(ball(0.014, 1, 1, 1, 8), INK, 0), 0.14, 0.17, -0.055));
-  add(at(duck, -1.66, 1.04, -0.42, 0, 0.5, 0)); duck.traverse((o) => { o.userData.click = 'duck'; }); egg.duck = live(duck); live(lava);
+  add(at(duck, -1.62, 1.04, 0.3, 0, 0.5, 0)); duck.traverse((o) => { o.userData.click = 'duck'; }); egg.duck = live(duck); live(lava);
 
   // disco ball, tucked up until someone finds it
   const disco = group(mesh(cyl(0.012, 0.012, 1.4, 6), '#ffffff', 0), at(new T.Mesh(new T.IcosahedronGeometry(0.27, 2), new T.MeshPhongMaterial({ color: '#dfe6ff', flatShading: true, shininess: 120, specular: '#ffffff' })), 0, -0.75, 0)); at(disco, 0, 4.9, -0.9); add(live(disco)); egg.disco = disco;
