@@ -154,7 +154,8 @@ export class Monkey {
   lookAt(v, k = 1) { const p = this.root.worldToLocal(v.clone()); p.y -= 1.65; this.look = [Math.max(-1.1, Math.min(1.1, Math.atan2(p.x, p.z))) * k, Math.max(-0.5, Math.min(0.5, -Math.atan2(p.y, Math.hypot(p.x, p.z)))) * k]; }
   poke() { this.wob = 1; this.squash = 1; }
   // Make it a first-person body: keep only the arms.
-  own(on) { this.head.visible = this.body.visible = !on; }
+  // Zip's would hold its hands right in front of the camera, so it gets none (the HUD shows the gesture).
+  own(on) { this.head.visible = this.body.visible = !on; for (const a of this.arms) a.hand.visible = a.hose.mesh.visible = !on || this.role !== 'mute'; }
 
   tick(dt) {
     this.t += dt; this.actT += dt; this.talkT = Math.max(0, this.talkT - dt); this.wob = damp(this.wob, 0, 3, dt); this.squash = damp(this.squash, 0, 7, dt);

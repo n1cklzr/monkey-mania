@@ -216,13 +216,15 @@ const SAYS = { 'q:again': 'Zip, show me again?', 'q:hurry': 'Hurry up!', 'q:nice
 const cap1 = (s) => s[0].toUpperCase() + s.slice(1);
 function heard(role, v) {
   const [k, a, b, c] = v.split(':');
-  if (k === 'g') { stage.cast.mute.gesture(a === 'rude' && !save.cheeky ? 'no' : a); sfx.gesture(); return; }
+  if (k === 'g') { stage.cast.mute.gesture(a === 'rude' && !save.cheeky ? 'no' : a); sfx.gesture(); if (me() === 'mute') mine(a); return; }
   if (!state) return;
   if (k === 'f') say('deaf', (state.mods.length > 1 ? cap1(SLOTS[state.mods.length][+a]) + '. ' : '') + describe(state.mods[+a]), 9000, true);
   else if (k === 'o') { if (state.mods[+a]) say('deaf', orderText(state.mods, +a, +b, c), 4200); }
   else if (v.startsWith('b:at')) { const m = state.mods[+b]; if (m) say('blind', `I'm touching ${feel(m, +c)}${state.mods.length > 1 ? ', ' + SLOTS[state.mods.length][+b] : ''}!`, 4500); }
   else say(role, SAYS[v] || '...', 2600);
 }
+// Zip can't see its own face, so show what the others just saw.
+function mine(g) { const z = $('.zipbar'); if (!z || !GESTURES[g]) return; $('.mine')?.remove(); z.insertAdjacentHTML('beforebegin', `<div class="mine" style="${face(g)}"><span>${GESTURES[g].name}</span></div>`); clearTimeout(mine.t); mine.t = setTimeout(() => $('.mine')?.remove(), 2800); }
 const tok = (v) => room?.send({ t: 'tok', v });
 
 // ---------- the room talks to us ----------
