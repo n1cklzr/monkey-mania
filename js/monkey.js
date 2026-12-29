@@ -1,13 +1,13 @@
-// A seated monkey: two jointed arms, ten real fingers, a face with moods. Faces +z, floor at y = 0.
-// Its own left is +x, so someone looking at it sees its right hand on the left.
-import { T, mesh, group, at, box, ball, cyl, pill, ring, tube, toon, freshToon, INK, damp, bake, live } from './kit.js';
+// A seated monkey: sculpted in Blender (art/monkeys.py), animated here. Rubber-hose arms, ten real fingers, a face
+// with moods. Faces +z, floor at y = 0. Its own left is +x, so someone looking at it sees its right hand on the left.
+import { T, mesh, group, at, ball, cyl, pill, freshToon, toon, vinyl, tintInk, INK, LAYER_DECOR, damp } from './kit.js';
 
 export const CAST = {
-  blind: { name: 'Bump', sense: 'blind', fur: '#a45a34', suit: '#ff7a2f', trim: '#ffd23f' },
-  deaf: { name: 'Echo', sense: 'deaf', fur: '#e8912f', suit: '#17b8b0', trim: '#fff3d6' },
-  mute: { name: 'Zip', sense: 'mute', fur: '#7f93d6', suit: '#ff5fa2', trim: '#ffe86b' },
+  blind: { name: 'Bump', suit: '#ff7a1f', trim: '#ffe14d', stool: '#ffd23f', brow: '#6b3018', lid: '#e9a878', iris: '#b86bff' },
+  deaf: { name: 'Echo', suit: '#12c4ba', trim: '#fff6e0', stool: '#ff8a4d', brow: '#a8540f', lid: '#f2b97e', iris: '#22b573' },
+  mute: { name: 'Zip', suit: '#ff4f9e', trim: '#ffe95c', stool: '#ffd23f', brow: '#3b4fc4', lid: '#eab3b4', iris: '#3f7bff' },
 };
-const SKIN = '#ffd9ad', H = Math.PI / 2;
+const H = Math.PI / 2;
 
 // ---------- gestures ----------
 // Each returns hand targets { p: [x,y,z], r: [x,y,z], f: [thumb, index, middle, ring, pinky] curl 0..1 }.
@@ -31,7 +31,7 @@ export const GESTURES = {
   stop: { name: 'Stop', f: (t) => ({ R: hand([-0.42, 1.5, 0.52 + Math.sin(t * 6) * 0.03], [-0.1, 0, 0], OPEN), mood: 'stern' }) },
   yes: { name: 'Yes', f: (t) => ({ R: hand([-0.44, 1.42, 0.42], [0, 0, H], [0, 1, 1, 1, 1]), nod: Math.sin(t * 9) * 0.18, mood: 'happy' }) },
   no: { name: 'No', f: (t) => ({ R: hand([-0.44, 1.46, 0.42], [0, 0, -H], [0, 1, 1, 1, 1]), shake: Math.sin(t * 9) * 0.35, mood: 'stern' }) },
-  shrug: { name: 'No idea', f: (t) => ({ ...both(hand([-0.62, 1.36 + Math.sin(t * 5) * 0.03, 0.2], [-H, 0, H], OPEN)), tilt: Math.sin(t * 2.5) * 0.18, mood: 'worry' }) },
+  shrug: { name: 'No idea', f: (t) => ({ ...both(hand([-0.62, 1.36 + Math.sin(t * 5) * 0.03, 0.2], [-1.0, 0, H], OPEN)), tilt: Math.sin(t * 2.5) * 0.18, mood: 'worry' }) },
   beg: { name: 'Begging', f: (t) => ({ ...both(hand([-0.055, 1.18 + Math.sin(t * 11) * 0.03, 0.5], [0.25, H, 0], [0.2, 0, 0, 0, 0])), tilt: 0.12, mood: 'plead' }) },
   rude: { name: 'Rude', f: (t) => ({ R: hand([-0.42, 1.52 + Math.sin(t * 5) * 0.03, 0.44], [0, Math.PI, 0], [1, 1, 0, 1, 1]), mood: 'smug' }) },
   facepalm: { name: 'Facepalm', f: (t) => ({ R: hand([-0.1, 1.42, 0.52], [0.1, Math.PI, -0.35], OPEN), nod: 0.22, shake: Math.sin(t * 5) * 0.12, mood: 'stern' }) },
@@ -46,20 +46,26 @@ for (let n = 1; n <= 9; n++) {
 }
 
 // ---------- parts ----------
-function makeHand(s) {
+let art = null;
+export async function loadMonkeys(onProgress) {
+  const g = await new T.GLTFLoader().loadAsync(new URL('../models/monkeys.glb', import.meta.url).href, onProgress); art = {};
+  g.scene.traverse((o) => { if (o.isMesh) art[o.name] = o; });
+}
+const skin = (geo, mat, w, own) => { const m = new T.Mesh(geo, mat), o = new T.Mesh(geo, tintInk(w)); o.layers.set(LAYER_DECOR); o.raycast = () => {}; m.castShadow = m.receiveShadow = true; m.add(o); return m; };
+
+// Same numbers as FINGERS in art/monkeys.py.
+const FINGERS = [[-0.098, 0.052, 0.018, 0.062, 0.0345], ...[[0.074, 0.0275], [0.086, 0.0285], [0.078, 0.0275], [0.06, 0.025]].map(([a, r], i) => [-(0.078 - i * 0.052), 0.168, 0, a, r])];
+function makeHand(s, trim) {
   // s = +1 for the left hand. Fingers bend towards +z (the palm side).
-  const g = group(), palm = mesh(box(0.19, 0.17, 0.085, 0.04), SKIN, 0.01); palm.position.y = 0.09; g.add(palm);
-  const cuff = mesh(cyl(0.075, 0.085, 0.07, 16), '#ffffff', 0.01); cuff.position.y = -0.01; g.add(cuff); g.cuff = cuff;
-  const fingers = [];
-  for (let i = 0; i < 5; i++) {
-    const thumb = i === 0, root = group(), mid = group(), len = thumb ? 0.062 : [0, 0.075, 0.088, 0.08, 0.062][i], r = thumb ? 0.028 : 0.0235;
-    const a = mesh(pill(r, len), SKIN, 0.009), b = mesh(pill(r * 0.96, len * 0.8), SKIN, 0.009);
-    a.position.y = len / 2; mid.position.y = len + r * 0.4; b.position.y = len * 0.4 + r * 0.3; mid.add(b); root.add(a, mid);
-    // Index sits next to the thumb, on the side of the hand nearest the body when the palm faces forward.
-    if (thumb) root.position.set(-s * 0.092, 0.05, 0.02); else root.position.set(-s * (0.072 - (i - 1) * 0.048), 0.165, 0);
-    g.add(root); fingers.push({ root, mid, curl: 0.3, i });
-  }
-  g.fingers = fingers; g.s = s; g.spread = 0; g.scale.setScalar(1.22);
+  const src = art[s > 0 ? 'hand_l' : 'hand_r'], g = group(), bones = { palm: new T.Bone() };
+  g.fingers = FINGERS.map(([x, y, z, a, r], i) => {
+    const root = new T.Bone(), mid = new T.Bone(); root.position.set(s * x, y, z); mid.position.y = a + r * 0.4; root.add(mid); bones.palm.add(root); bones[`f${i}r`] = root; bones[`f${i}m`] = mid; return { root, mid, curl: 0, i };
+  });
+  g.s = s; g.spread = 0; g.add(bones.palm); bend(g); g.updateMatrixWorld(true);
+  const sk = new T.Skeleton(src.skeleton.bones.map((b) => bones[b.name.replace(/_\d+$/, '')] || bones.palm));
+  for (const [mat, line] of [[vinyl({ vertexColors: true }), false], [tintInk(0.009), true]]) { const m = new T.SkinnedMesh(src.geometry, mat); m.bind(sk, new T.Matrix4()); m.frustumCulled = false; m.raycast = () => {}; if (line) m.layers.set(LAYER_DECOR); else { m.castShadow = m.receiveShadow = true; g.mat = mat; } g.add(m); }
+  g.add(at(mesh(new T.TorusGeometry(0.066, 0.031, 12, 28), vinyl({ color: trim }), 0.009), 0, -0.02, 0, H, 0, 0));
+  g.scale.setScalar(1.2);
   return g;
 }
 function bend(h) {
@@ -73,66 +79,72 @@ function bend(h) {
   }
 }
 
-const V = (a) => new T.Vector3(...a), UP = new T.Vector3(0, 1, 0), tmp = new T.Vector3(), eul = new T.Euler(), q = new T.Quaternion();
+// A rubber-hose sleeve, bent along a curve from shoulder to wrist every frame.
+const RINGS = 14, SIDES = 12;
+class Hose {
+  constructor(color) {
+    const n = (RINGS + 1) * (SIDES + 1), g = this.g = new T.BufferGeometry(), idx = [];
+    g.setAttribute('position', new T.BufferAttribute(this.p = new Float32Array(n * 3), 3)); g.setAttribute('normal', new T.BufferAttribute(this.n = new Float32Array(n * 3), 3));
+    for (let i = 0; i < RINGS; i++) for (let j = 0; j < SIDES; j++) { const a = i * (SIDES + 1) + j, b = a + SIDES + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+    g.setIndex(idx); this.mesh = mesh(g, vinyl({ color, side: T.DoubleSide }), 0.012); this.mesh.frustumCulled = this.mesh.children[0].frustumCulled = false; this.mesh.raycast = () => {};
+  }
+  set(A, B, C) {
+    let u = HU.set(1, 0, 0), k = 0; const len = A.distanceTo(B) + B.distanceTo(C), thin = Math.max(0.72, Math.min(1.12, 0.78 / len));
+    for (let i = 0; i <= RINGS; i++) {
+      const t = i / RINGS, q = 1 - t; HP.set(0, 0, 0).addScaledVector(A, q * q).addScaledVector(B, 2 * q * t).addScaledVector(C, t * t); HT.set(0, 0, 0).addScaledVector(A, -2 * q).addScaledVector(B, 2 * q - 2 * t).addScaledVector(C, 2 * t).normalize();
+      u.addScaledVector(HT, -u.dot(HT)).normalize(); HV.crossVectors(HT, u);
+      const r = (0.092 - 0.022 * Math.sin(t * Math.PI * 0.62)) * thin * (i === 0 ? 0.85 : 1);
+      for (let j = 0; j <= SIDES; j++, k += 3) { const a = j / SIDES * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); for (let x = 0; x < 3; x++) { const e = 'xyz'[x], N = u[e] * c + HV[e] * s; this.n[k + x] = N; this.p[k + x] = HP[e] + N * r; } }
+    }
+    this.g.attributes.position.needsUpdate = this.g.attributes.normal.needsUpdate = true;
+  }
+}
+const HU = new T.Vector3(), HV = new T.Vector3(), HP = new T.Vector3(), HT = new T.Vector3();
+
+// Eyes live in a squashed unit ball: caps that turn with the gaze, a shine that stays put, and lids.
+const cap = (r, th, col) => { const g = new T.SphereGeometry(r, 28, 8, 0, Math.PI * 2, 0, th).rotateX(H), n = g.attributes.position.count, c = new Float32Array(n * 3), a = new T.Color(col[0]), b = new T.Color(col[1]), k = new T.Color(); for (let i = 0; i < n; i++) k.lerpColors(b, a, Math.max(0, Math.min(1, g.attributes.position.getY(i) / Math.sin(th) * 0.5 + 0.5))).toArray(c, i * 3); g.setAttribute('color', new T.BufferAttribute(c, 3)); return g; };
+const lidGeo = new T.SphereGeometry(1.08, 26, 12, 0, Math.PI * 2, 0, H);
+const shineGeo = T.mergeGeometries([cap(1.06, 0.2, ['#fff', '#fff']).rotateY(-0.24).rotateX(-0.33), cap(1.06, 0.1, ['#fff', '#fff']).rotateY(0.26).rotateX(0.3)]);
+function makeEye(s, c) {
+  const e = group(), iris = new T.Color(c.iris), dark = '#' + iris.clone().multiplyScalar(0.22).getHexString(), lite = '#' + iris.clone().lerp(new T.Color('#ffffff'), 0.45).getHexString();
+  const white = mesh(new T.SphereGeometry(1, 30, 20), vinyl({ color: '#ffffff' }), 0); const ln = new T.Mesh(new T.SphereGeometry(1.085, 30, 20), toon(INK, { side: T.BackSide })); ln.layers.set(LAYER_DECOR);
+  const pu = e.pu = new T.Mesh(T.mergeGeometries([cap(1.02, 0.72, [dark, dark]), cap(1.03, 0.64, ['#' + iris.clone().multiplyScalar(0.55).getHexString(), lite]), cap(1.04, 0.42, [INK, INK])]), new T.MeshBasicMaterial({ vertexColors: true }));
+  const shine = new T.Mesh(shineGeo, new T.MeshBasicMaterial({ color: '#ffffff' })), lm = vinyl({ color: c.lid });
+  e.up = mesh(lidGeo, lm, 0); e.low = mesh(lidGeo, vinyl({ color: '#ffe0c0' }), 0); e.lid = 0; e.cheek = 0;
+  e.add(white, ln, pu, shine, e.up, e.low); at(e, s * 0.15, 0.335, 0.343, 0, s * 0.16, 0); e.scale.copy(e.size = new T.Vector3(0.128, 0.158, 0.08)); return e;
+}
+function makeMouth() {
+  const g = group(), sh = new T.Shape(); sh.moveTo(-0.085, 0.03); sh.quadraticCurveTo(0, 0.012, 0.085, 0.03); sh.bezierCurveTo(0.085, -0.075, -0.085, -0.075, -0.085, 0.03);
+  const ex = { depth: 0.02, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 3, curveSegments: 16 };
+  const open = g.open = group(mesh(new T.ExtrudeGeometry(sh, ex), toon('#6d1236'), 0)); open.add(at(new T.Mesh(ball(0.042, 1.1, 0.62, 0.3, 16), vinyl({ color: '#ff6f91' })), 0, -0.026, 0.028), at(new T.Mesh(pill(0.0115, 0.085), toon('#ffffff')), 0, 0.0155, 0.027, 0, 0, H));
+  const line = g.line = new T.Mesh(new T.TorusGeometry(0.052, 0.0085, 8, 20, 2.2).rotateZ(-H - 1.1).translate(0, 0.052, 0), toon('#7a2b3c')); line.position.z = 0.025;
+  g.add(open, line); return at(g, 0, 0.082, 0.408, 0.16, 0, 0);
+}
+
+const V = (a) => new T.Vector3(...a), tmp = new T.Vector3(), eul = new T.Euler(), q = new T.Quaternion();
 const ARM = 0.36;
 
 export class Monkey {
   constructor(role) {
-    const c = CAST[role]; this.role = role; this.root = group(); this.t = Math.random() * 10; this.mood = 'ok'; this.act = null; this.actT = 0; this.look = [0, 0]; this.talkT = 0; this.wob = 0; this.reach = null; this.idle = null; this.squash = 0;
-    const body = this.body = group(), head = this.head = group();
-    // stool
-    this.root.add(at(mesh(cyl(0.34, 0.3, 0.12), c.trim, 0.014), 0, 0.5, 0), at(mesh(cyl(0.07, 0.07, 0.4, 14), '#8f86c9', 0.012), 0, 0.25, 0), at(mesh(cyl(0.28, 0.33, 0.08), '#5b4fb3', 0.014), 0, 0.05, 0));
-    // body in a space suit
-    body.position.y = 0.56;
-    body.add(at(mesh(ball(0.32, 1, 1.12, 0.9), c.suit, 0.016), 0, 0.3, 0), at(mesh(ring(0.2, 0.055), c.trim, 0.012), 0, 0.62, 0, H, 0, 0),
-      at(mesh(box(0.24, 0.16, 0.05, 0.03), c.trim, 0.01), 0, 0.32, 0.275, -0.1, 0, 0));
-    this.lights = ['#ff4d6d', '#4dd06a', '#4aa8ff'].map((col, i) => { const l = new T.Mesh(ball(0.022, 1, 1, 1, 10), freshToon(col, { emissive: col, emissiveIntensity: 0.7 })); at(l, -0.065 + i * 0.065, 0.32, 0.31); body.add(l); return l; });
-    for (const s of [-1, 1]) body.add(at(mesh(pill(0.105, 0.24), c.suit, 0.014), s * 0.2, 0.05, 0.22, H, 0, s * -0.25), at(mesh(ball(0.12, 1, 0.8, 1.35), c.trim, 0.014), s * 0.26, -0.1, 0.42));
-    body.add(mesh(tube([[0, 0.1, -0.26], [0.2, 0.02, -0.5], [0.44, 0.25, -0.52], [0.4, 0.55, -0.45], [0.26, 0.5, -0.46]], 0.045), c.fur, 0.013));
-    // head
-    head.position.y = 1.36;
-    const F = toon(c.fur), skin = toon(SKIN); this.tint = freshToon('#ffffff', { vertexColors: true });
-    head.add(at(mesh(ball(0.37, 1.1, 0.96, 0.98, 30), F, 0.017), 0, 0.27, 0));
-    for (const s of [-1, 1]) head.add(at(mesh(ball(0.145, 1, 1.05, 0.5), F, 0.014), s * 0.42, 0.25, -0.03, 0, s * -0.35, 0), at(mesh(ball(0.09, 1, 1.05, 0.4), skin, 0), s * 0.435, 0.25, 0.03, 0, s * -0.35, 0));
-    head.add(at(mesh(ball(0.19, 1.05, 1.15, 0.6), skin, 0), -0.125, 0.33, 0.235, -0.15, -0.28, 0), at(mesh(ball(0.19, 1.05, 1.15, 0.6), skin, 0), 0.125, 0.33, 0.235, -0.15, 0.28, 0), at(mesh(ball(0.235, 1.16, 0.74, 0.8), skin, 0.012), 0, 0.115, 0.235));
-    for (const s of [-1, 1]) head.add(at(mesh(ball(0.018, 1, 0.7, 0.6, 10), INK, 0), s * 0.035, 0.195, 0.418), at(mesh(ball(0.05, 1, 0.6, 0.3, 12), '#ff9d8a', 0), s * 0.2, 0.13, 0.365, 0, s * 0.6, 0));
-    // a tuft of hair each
-    const tuft = { blind: [[-0.08, 0.4], [0, 0], [0.09, -0.4]], deaf: [[-0.05, 0.25], [0.04, -0.3]], mute: [[0, 0.75], [0.05, 0.35]] }[role];
-    for (const [x, r] of tuft) head.add(at(mesh(new T.ConeGeometry(0.06, 0.2, 10), F, 0.012), x, 0.68, 0, -0.2, 0, r));
-    // eyes, brows, mouth
+    const c = CAST[role]; this.role = role; this.root = group(); this.t = Math.random() * 10; this.mood = 'ok'; this.act = null; this.actT = 0; this.look = [0, 0]; this.talkT = 0; this.wob = 0; this.reach = null; this.idle = null; this.squash = 0; this.ear = 0;
+    this.root.add(at(mesh(cyl(0.35, 0.31, 0.13, 32), vinyl({ color: c.stool }), 0.014), 0, 0.42, 0), at(mesh(cyl(0.07, 0.09, 0.36, 16), vinyl({ color: '#a99cf0' }), 0.012), 0, 0.22, 0), at(mesh(cyl(0.27, 0.34, 0.09, 32), vinyl({ color: '#6a5bd6' }), 0.014), 0, 0.05, 0));
+    this.mat = vinyl({ vertexColors: true }); this.mats = [this.mat];
+    const body = this.body = group(skin(art[role + '_body'].geometry, this.mat, 0.0135)), head = this.head = group(skin(art[role + '_head'].geometry, this.mat, 0.0145)); body.position.y = 0.56; head.position.y = 1.3;
+    this.lights = ['#ff3d63', '#3fe07a', '#3fa9ff'].map((col, i) => { const l = new T.Mesh(ball(0.02, 1, 1, 0.7, 12), freshToon(col, { emissive: col, emissiveIntensity: 0.7 })); at(l, -0.055 + i * 0.055, 0.43, { blind: 0.284, deaf: 0.257, mute: 0.244 }[role]); body.add(l); return l; });
     this.eyes = []; this.brows = [];
     for (const s of [-1, 1]) {
-      const e = group(), white = mesh(ball(0.098, 1, 1.22, 0.62), '#ffffff', 0.011), pu = group(at(new T.Mesh(ball(0.052, 1, 1.15, 0.5, 16), toon(INK)), 0, 0, 0), at(new T.Mesh(ball(0.018, 1, 1, 0.6, 10), toon('#ffffff', { emissive: '#ffffff' })), 0.016, 0.024, 0.026));
-      live(e); e.add(white, pu); e.pu = pu; at(e, s * 0.112, 0.36, 0.315); this.eyes.push(e);
-      const b = mesh(pill(0.02, 0.1), toon(INK), 0); at(b, s * 0.12, 0.53, 0.33, 0, 0, H); b.s = s; live(b); this.brows.push(b); head.add(b);
-      if (role !== 'blind') head.add(e);
+      if (role !== 'blind') { const e = makeEye(s, c); this.eyes.push(e); head.add(e); }
+      const b = mesh(pill(0.0215, 0.085), vinyl({ color: c.brow }), 0); at(b, s * 0.15, 0.53, role === 'blind' ? 0.35 : 0.375, -0.2, 0, H); b.s = s; this.brows.push(b); head.add(b);
     }
-    this.mouth = new T.Mesh(ball(0.1, 1, 1, 0.35, 18), toon('#7a1f3d')); at(this.mouth, 0, 0.055, 0.405, 0.25, 0, 0);
-    const tongue = new T.Mesh(ball(0.055, 1, 0.6, 0.5, 14), toon('#ff7a8f')); at(tongue, 0, -0.045, 0.02); this.mouth.add(tongue); live(this.mouth);
-    if (role !== 'mute') head.add(this.mouth);
-    if (role === 'blind') {
-      const band = new T.CylinderGeometry(0.405, 0.4, 0.17, 36, 1, true);
-      head.add(at(mesh(band, freshToon('#5b3fd6', { side: T.DoubleSide }), 0.014), 0, 0.36, 0.012), at(mesh(ball(0.06), '#5b3fd6', 0.012), 0.1, 0.36, -0.4), at(mesh(box(0.1, 0.24, 0.03, 0.015), '#5b3fd6', 0.011), 0.18, 0.26, -0.42, 0.2, 0, 0.5), at(mesh(box(0.1, 0.24, 0.03, 0.015), '#5b3fd6', 0.011), 0.06, 0.24, -0.43, 0.2, 0, -0.2));
-      for (const s of [-1, 1]) head.add(at(mesh(ring(0.055, 0.012, Math.PI, 14), '#ffd23f', 0), s * 0.13, 0.35, 0.405, -0.05, s * 0.3, Math.PI)); // sewn-on sleepy eyes
-    }
-    if (role === 'deaf') {
-      head.add(at(mesh(ring(0.42, 0.035, Math.PI), '#ff3d5a', 0.013), 0, 0.29, 0));
-      for (const s of [-1, 1]) head.add(at(mesh(cyl(0.15, 0.17, 0.12), '#ff3d5a', 0.014), s * 0.44, 0.27, 0, 0, 0, H), at(mesh(cyl(0.09, 0.09, 0.14), '#ffd23f', 0.011), s * 0.455, 0.27, 0, 0, 0, H));
-    }
-    if (role === 'mute') for (const r of [0.45, -0.45]) head.add(at(mesh(box(0.3, 0.075, 0.03, 0.01), '#f4f1ff', 0.011), 0, 0.075, 0.43 + (r > 0 ? 0.012 : 0), 0.2, 0, r));
-    bake(head, this.tint); bake(body, this.tint);
-    // arms
+    this.mouth = makeMouth(); if (role !== 'mute') head.add(this.mouth);
     this.arms = [-1, 1].map((s) => {
-      const up = mesh(pill(0.078, ARM - 0.06), c.suit, 0.013), low = mesh(pill(0.07, ARM - 0.08), c.suit, 0.013), h = makeHand(s); h.cuff.material = toon(c.trim); this.bakeHand(h);
-      this.root.add(up, low, h);
-      const r = s > 0 ? mir(REST) : REST;
-      return { s, up, low, hand: h, pos: V(r.p), rot: new T.Quaternion().setFromEuler(eul.set(...r.r)), f: r.f, spread: 0 };
+      const hose = new Hose(c.suit), h = makeHand(s, c.trim); this.root.add(hose.mesh, h); this.mats.push(h.mat, hose.mesh.material);
+      const r = s > 0 ? mir(REST) : REST; return { s, hose, hand: h, pos: V(r.p), rot: new T.Quaternion().setFromEuler(eul.set(...r.r)), wob: 0 };
     });
-    this.root.add(body, head);
-    this.root.traverse((o) => { o.userData.monkey = role; });
+    this.colors = this.mats.map((m) => m.color.clone());
+    this.root.add(body, head); this.root.traverse((o) => { o.userData.monkey = role; });
     this.tick(0.016);
   }
-  bakeHand(h) { for (const f of h.fingers) { live(f.root); bake(f.mid); live(f.mid); bake(f.root); } bake(h); }
   gesture(name) { this.act = GESTURES[name] ? name : null; this.actT = 0; this.squash = 0.6; }
   // Put the right index fingertip on a world position. `push` stretches it a little further.
   reachTo(v, push = 0) {
@@ -152,21 +164,24 @@ export class Monkey {
     const sq = Math.sin(this.squash * 12) * this.squash * 0.06, br = Math.sin(t * 2.4) * 0.012;
     const hop = (p.hop || 0) + (mood === 'dizzy' ? 0 : 0);
     this.body.scale.set(1 - br * 0.5 - sq, 1 + br + sq, 1 - br * 0.5 - sq);
-    this.head.position.y = damp(this.head.position.y, 1.36 + hop, 14, dt) ; this.head.scale.set(1 - sq, 1 + sq, 1 - sq);
+    this.head.position.y = damp(this.head.position.y, 1.3 + hop + br * 0.8, 14, dt) ; this.head.scale.set(1 - sq, 1 + sq, 1 - sq);
     const wy = Math.sin(t * 22) * this.wob * 0.35, dz = mood === 'dizzy' ? Math.sin(t * 3) * 0.2 : 0;
     this.head.rotation.x = damp(this.head.rotation.x, (p.nod || 0) + this.look[1] + Math.sin(t * 1.3) * 0.02, 12, dt);
     this.head.rotation.y = damp(this.head.rotation.y, (p.shake || 0) + this.look[0] + wy, 12, dt);
     this.head.rotation.z = damp(this.head.rotation.z, (p.tilt || 0) + dz + Math.sin(t * 0.9) * 0.025, 10, dt);
-    // face
-    const blink = (t * 0.31) % 1 > 0.965 ? 0.08 : 1, M = { ok: [1, 0, 0.02], happy: [1, 0.05, 0.1], worry: [1.08, -0.45, 0.02], plead: [1.2, -0.5, 0], stern: [0.72, 0.42, 0], smug: [0.55, 0.12, 0.01], strain: [0.5, 0.5, 0.03], panic: [1.3, -0.35, 0.12], dizzy: [0.9, -0.2, 0.06] }[mood] || [1, 0, 0.02];
+    // face: [upper lid, lower lid, lid tilt, brow tilt, brow lift, mouth (-1 sad .. 1 grin), open, iris size]
+    const blink = (t * 0.27) % 1 > 0.97 || (t * 0.27 + 0.93) % 3 > 2.975, M = { ok: [0.06, 0, 0, -0.06, 0, 0.8, 0, 1], happy: [0.02, 0.3, 0, -0.14, 0.03, 1, 0.75, 1.08], worry: [0.1, 0, -0.22, -0.42, 0.01, -0.7, 0, 0.92], plead: [0, 0.08, -0.12, -0.5, 0.02, -0.5, 0, 1.28], stern: [0.36, 0.1, 0.32, 0.42, -0.035, -0.6, 0, 0.92], smug: [0.44, 0.16, 0.06, 0.1, 0, 1, 0, 0.95], strain: [0.46, 0.4, 0.25, 0.5, -0.04, -0.4, 0.35, 0.8], panic: [-0.05, -0.05, -0.1, -0.34, 0.05, -0.6, 0.85, 0.62], dizzy: [0.3, 0.1, 0, -0.25, 0, -0.5, 0.3, 0.75] }[mood] || [0, 0, 0, 0, 0, 0.8, 0, 1];
     this.eyes.forEach((e, i) => {
-      e.scale.y = damp(e.scale.y, M[0] * blink, 30, dt); e.scale.x = damp(e.scale.x, mood === 'panic' || mood === 'plead' ? 1.12 : 1, 12, dt);
-      const px = mood === 'dizzy' ? Math.cos(t * 9 + i * 2) * 0.035 : Math.sin(t * 0.6) * 0.012 + this.look[0] * 0.05, py = mood === 'dizzy' ? Math.sin(t * 9 + i * 2) * 0.045 : -this.look[1] * 0.05;
-      const k = mood === 'plead' ? 1.3 : mood === 'panic' ? 0.6 : 1; e.pu.position.set(px, py, 0.045); e.pu.scale.setScalar(damp(e.pu.scale.x, k, 12, dt));
+      const s = i ? 1 : -1, dz = mood === 'dizzy' ? 0.45 : 0; e.lid = damp(e.lid, blink ? 1 : M[0], blink ? 45 : 22, dt); e.cheek = damp(e.cheek, blink ? 0.12 : M[1], 16, dt);
+      e.up.rotation.set(-1.3 + e.lid * 2.75, 0, 0); e.up.rotation.order = 'ZXY'; e.up.rotation.z = damp(e.up.rotation.z, -s * M[2], 14, dt); e.up.visible = e.lid > 0.03; e.low.rotation.set(Math.PI + 1.3 - e.cheek * 2.3, 0, 0); e.low.visible = e.cheek > 0.03;
+      const px = dz ? Math.cos(t * 9 + i * 2) * dz : Math.sin(t * 0.6) * 0.07 + Math.max(-0.42, Math.min(0.42, this.look[0] * 0.5)), py = dz ? Math.sin(t * 9 + i * 2) * dz : Math.max(-0.3, Math.min(0.3, this.look[1] * 0.6)) + 0.03;
+      e.pu.rotation.y = damp(e.pu.rotation.y, px - s * 0.13, 16, dt); e.pu.rotation.x = damp(e.pu.rotation.x, py, 16, dt);
+      const k = damp(e.k || 1, M[7], 12, dt); e.k = k; e.pu.scale.set(k, k, 1 + (1 - k) * 0.03);
+      const big = mood === 'panic' || mood === 'plead' ? 1.1 : 1; e.scale.x = damp(e.scale.x, e.size.x * big, 12, dt); e.scale.y = damp(e.scale.y, e.size.y * big, 12, dt);
     });
-    for (const b of this.brows) { b.rotation.z = damp(b.rotation.z, H + b.s * M[1], 14, dt); b.position.y = damp(b.position.y, this.role === 'blind' ? 0.52 : 0.52 + (mood === 'stern' || mood === 'strain' ? -0.03 : mood === 'panic' ? 0.05 : 0), 14, dt); }
-    const talk = this.talkT > 0 ? 0.25 + Math.abs(Math.sin(t * 17)) * 0.75 : 0, w = mood === 'happy' ? 1.25 : 0.85;
-    this.mouth.scale.set(damp(this.mouth.scale.x, w - talk * 0.2, 20, dt), damp(this.mouth.scale.y, Math.max(0.13, talk * 0.75, M[2] * 5), 24, dt), 1);
+    for (const b of this.brows) { b.rotation.z = damp(b.rotation.z, H + b.s * M[3], 14, dt); b.position.y = damp(b.position.y, (this.role === 'blind' ? 0.525 : 0.532) + M[4] + (this.talkT > 0 ? Math.sin(t * 9) * 0.008 : 0), 14, dt); }
+    const talk = this.talkT > 0 ? 0.3 + Math.abs(Math.sin(t * 17)) * 0.7 : 0, op = this.op = damp(this.op || 0, Math.max(talk, M[6]), 26, dt), mo = this.mouth;
+    mo.open.visible = op > 0.1; mo.line.visible = !mo.open.visible; mo.open.scale.set(0.8 + op * 0.25 - talk * 0.15, Math.max(0.12, op * 1.15), 1); mo.line.scale.y = damp(mo.line.scale.y, M[5], 14, dt); mo.line.position.y = damp(mo.line.position.y, M[5] < 0 ? -0.045 : 0, 14, dt); mo.line.scale.x = 0.9 + Math.abs(M[5]) * 0.25;
     this.lights.forEach((l, i) => { l.material.emissiveIntensity = (Math.sin(t * 3 + i * 2) > 0.2 ? 1.1 : 0.1); });
     // arms
     for (const a of this.arms) {
@@ -180,13 +195,13 @@ export class Monkey {
       bend(a.hand); this.pose(a);
     }
   }
-  // Two-bone reach from shoulder to wrist, elbow hanging down and out.
+  // Shoulder to wrist with the elbow hanging down and out, then one smooth curve through it.
   pose(a) {
-    const S = new T.Vector3(a.s * 0.27, 1.1, 0.02), W = a.pos, d = new T.Vector3().subVectors(W, S), len = Math.min(d.length(), ARM * 2 - 0.004) || 0.01, stretch = Math.max(1, d.length() / (ARM * 2 - 0.004));
-    d.normalize();
-    const L = ARM * stretch, pole = new T.Vector3(a.s * 0.7, -1, -0.25); pole.addScaledVector(d, -pole.dot(d)).normalize();
-    const half = (len * stretch) / 2, E = S.clone().addScaledVector(d, half).addScaledVector(pole, Math.sqrt(Math.max(0, L * L - half * half)));
-    for (const [m, A, B] of [[a.up, S, E], [a.low, E, W]]) { const v = new T.Vector3().subVectors(B, A), l = v.length(); m.position.copy(A).addScaledVector(v, 0.5); m.quaternion.setFromUnitVectors(UP, v.normalize()); m.scale.y = l / (ARM + 0.06); }
+    const S = PS.set(a.s * 0.245, 1.03, 0.0), W = PW.set(0, -0.045, 0).applyQuaternion(a.rot).add(a.pos), d = PD.subVectors(W, S), len = Math.min(d.length(), ARM * 2 - 0.004) || 0.01, stretch = Math.max(1, d.length() / (ARM * 2 - 0.004));
+    d.normalize(); const L = ARM * stretch, pole = PP.set(a.s * 0.7, -1, -0.25); pole.addScaledVector(d, -pole.dot(d)).normalize();
+    const half = (len * stretch) / 2, E = PE.copy(S).addScaledVector(d, half).addScaledVector(pole, Math.sqrt(Math.max(0, L * L - half * half)) * 1.5);
+    a.hose.set(S, E, W);
   }
-  soot(on) { this.tint.color.set(on ? '#8f98b8' : '#ffffff'); }
+  soot(on) { this.mats.forEach((m, i) => m.color.copy(this.colors[i]).multiply(on ? SOOT : WHITE)); }
 }
+const PS = new T.Vector3(), PW = new T.Vector3(), PD = new T.Vector3(), PP = new T.Vector3(), PE = new T.Vector3(), SOOT = new T.Color('#8f98b8'), WHITE = new T.Color('#ffffff');

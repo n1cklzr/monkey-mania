@@ -174,7 +174,15 @@ export class Bomb {
 export function feelMaterial() {
   return new T.ShaderMaterial({
     uniforms: { hand: { value: new T.Vector3() }, press: { value: 0 }, ping: { value: 9 }, t: { value: 0 }, base: { value: 0.0 } },
-    vertexShader: 'varying vec3 w,n,v; void main(){ vec4 p=modelMatrix*vec4(position,1.); w=p.xyz; n=normalize(mat3(modelMatrix)*normal); v=normalize(cameraPosition-w); gl_Position=projectionMatrix*viewMatrix*p; }',
+    vertexShader: `varying vec3 w,n,v;
+#include <common>
+#include <skinning_pars_vertex>
+void main(){ vec3 objectNormal=normal;
+#include <skinbase_vertex>
+#include <skinnormal_vertex>
+#include <begin_vertex>
+#include <skinning_vertex>
+vec4 p=modelMatrix*vec4(transformed,1.); w=p.xyz; n=normalize(mat3(modelMatrix)*objectNormal); v=normalize(cameraPosition-w); gl_Position=projectionMatrix*viewMatrix*p; }`,
     fragmentShader: `uniform vec3 hand; uniform float press,ping,t,base; varying vec3 w,n,v;
       void main(){ vec3 N=normalize(n)*(gl_FrontFacing?1.:-1.); float d=distance(w,hand), near=exp(-d*d*(13.-press*5.)), rim=pow(1.-abs(dot(N,normalize(v))),1.6), lam=.35+.65*max(0.,dot(N,normalize(vec3(-.35,.8,-.6))));
       float wave=smoothstep(.07,0.,abs(d-ping*2.2))*exp(-ping*2.4);

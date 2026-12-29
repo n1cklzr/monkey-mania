@@ -2,7 +2,7 @@ import { Stage } from './stage.js';
 import { Room, ROLES, NAMES, cleanCode, cleanName } from './room.js';
 import { Sim, LEVELS, levelDef, MAX_STRIKES } from './sim.js';
 import { SLOTS, WORK, SILLY, COUNT, describe, orderText, feel } from './rules.js';
-import { GESTURES } from './monkey.js';
+import { GESTURES, loadMonkeys } from './monkey.js';
 import { pageHtml } from './book.js';
 import { NAMES as MODS, makeManual } from './rules.js';
 import { Voice } from './voice.js';
@@ -19,7 +19,7 @@ const base = $('#base'), float = $('#float'), dlg = $('#dlg'), top_ = $('#top');
 await Promise.all([document.fonts.load('20px Lilita'), document.fonts.load('700 20px Fredoka')]).catch(() => {});
 
 let stage, faces;
-try { stage = new Stage(canvas); faces = stage.portraits(); } catch (e) { console.error(e); $('#load').textContent = 'This game needs 3D graphics (WebGL). Try another browser, or turn on hardware acceleration.'; throw e; }
+try { await loadMonkeys((e) => { const b = $('#load i'); if (b && e.total) b.style.width = Math.round(e.loaded / e.total * 100) + '%'; }); stage = new Stage(canvas); faces = stage.portraits(); } catch (e) { console.error(e); $('#load').textContent = 'This game needs 3D graphics (WebGL). Try another browser, or turn on hardware acceleration.'; throw e; }
 const face = (n) => `background-image:url(${faces.url});background-size:${faces.size};${faces.map[n]}`;
 
 let room = null, state = null, screen = '', dialog = '', shown = null, inPortal = false, W = 1, H = 1, turned = false, bombs = 0;

@@ -4,15 +4,16 @@ export { T };
 export const INK = '#1b1033';
 export const LAYER_DECOR = 1; // outlines, labels and glows: things a blind paw must never "see"
 
-const ramp = new T.DataTexture(new Uint8Array([110, 175, 225, 255]), 4, 1, T.RedFormat);
-ramp.minFilter = ramp.magFilter = T.NearestFilter; ramp.needsUpdate = true;
+// Rounded shading steps: cartoony, but shapes still read as solid.
+const soft = new T.DataTexture(new Uint8Array(64).map((_, i) => { const u = i / 63, s = (a, b) => { const t = Math.max(0, Math.min(1, (u - a) / (b - a))); return t * t * (3 - 2 * t); }; return 118 + 62 * s(0.02, 0.2) + 50 * s(0.38, 0.6) + 25 * s(0.8, 0.98); }), 64, 1, T.RedFormat);
+soft.minFilter = soft.magFilter = T.LinearFilter; soft.needsUpdate = true;
 const cache = new Map();
 export function toon(color, o = {}) {
   const k = color + JSON.stringify(o);
-  if (!cache.has(k)) cache.set(k, new T.MeshToonMaterial({ color, gradientMap: ramp, ...o }));
+  if (!cache.has(k)) cache.set(k, new T.MeshToonMaterial({ color, gradientMap: soft, ...o }));
   return cache.get(k);
 }
-export const freshToon = (color, o = {}) => new T.MeshToonMaterial({ color, gradientMap: ramp, ...o });
+export const freshToon = (color, o = {}) => new T.MeshToonMaterial({ color, gradientMap: soft, ...o });
 export const glow = (color, o = {}) => new T.MeshBasicMaterial({ color, ...o });
 
 const inks = new Map();
@@ -99,3 +100,31 @@ export function bake(root, tint = null) {
   return root;
 }
 export const live = (o) => { o.userData.live = true; return o; };
+
+// ---------- the softer, glossier look for the Blender-made monkeys ----------
+// Rounded shading steps, a lit rim and a small shine, so shapes read as solid toys rather than flat cut-outs.
+export function vinyl(o = {}) {
+  const m = new T.MeshToonMaterial({ color: '#ffffff', gradientMap: soft, ...o });
+  m.onBeforeCompile = (s) => {
+    s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
+      vec3 vv = normalize(vViewPosition); float rim = pow(1. - clamp(dot(normal, vv), 0., 1.), 2.6) * smoothstep(-.35, .7, normal.y);
+      float shine = smoothstep(.955, .985, dot(normal, normalize(normalize(vec3(-.35, .75, .55)) + vv)));
+      outgoingLight += (diffuseColor.rgb * .75 + .12) * rim * .7 + shine * .16;
+      #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'vinyl';
+  return m;
+}
+// Outlines tinted with a dark version of the surface colour. Vertex alpha scales their width.
+const inks2 = new Map();
+export function tintInk(w) {
+  if (!inks2.has(w)) {
+    const m = new T.MeshBasicMaterial({ color: INK, side: T.BackSide, vertexColors: true });
+    m.onBeforeCompile = (s) => {
+      s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = position + normalize(normal) * ${w.toFixed(4)} * color.a;`);
+      s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb = mix(diffuseColor.rgb, vColor.rgb * vec3(.16, .1, .2), .55);');
+    };
+    m.customProgramCacheKey = () => 'tint' + w; inks2.set(w, m);
+  }
+  return inks2.get(w);
+}
