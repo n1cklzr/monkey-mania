@@ -62,7 +62,7 @@ export class Room {
         return;
       } catch (e) {
         if (e.message !== 'unavailable-id') break;
-        if (await this.join('pub' + i, want, 4000).catch(() => false)) { this.pub = true; return; }
+        if (await this.join('pub' + i, want, 4000).catch(() => false)) return;
       }
     }
     if (!this.closed) this.host(null, want, level, 'game');
@@ -96,7 +96,7 @@ export class Room {
         if (!inside) {
           if (m.t !== 'snap') return;
           inside = true; clearTimeout(t);
-          this.peer = p; this.up = c; this.code = code; this.isHost = false; this.id = p.id;
+          this.peer = p; this.up = c; this.code = code; this.pub = /^pub\d$/.test(code); this.isHost = false; this.id = p.id;
           clearInterval(this.beat);
           this.beat = setInterval(() => { this.send({ t: 'ping' }); if (Date.now() - this.lastHeard > 10000) this.hostGone(); }, 2500);
           res(true);

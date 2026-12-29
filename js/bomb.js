@@ -136,7 +136,7 @@ export class Bomb {
     this.showClock('BOOM');
   }
   load(mods) {
-    for (const k of this.mods) this.c.remove(k.g); this.mods = [];
+    for (const k of this.mods) { this.c.remove(k.g); k.g.traverse((o) => o.geometry?.dispose()); } this.mods = [];
     const L = layout(mods.length);
     mods.forEach((m, i) => {
       const k = new Mod(m); BUILD[m.type](k, m); k.status = k.bulb('#ff3b52', -0.205, 0.2, 0.017);

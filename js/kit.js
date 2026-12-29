@@ -37,10 +37,10 @@ export const group = (...kids) => { const g = new T.Group(); if (kids.length) g.
 
 const geos = new Map();
 const geo = (k, f) => { if (!geos.has(k)) geos.set(k, f()); return geos.get(k); };
-export const box = (w, h, d, r = 0.03) => geo(`b${w},${h},${d},${r}`, () => new T.RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2.01, h / 2.01, d / 2.01)));
-export const ball = (r, sx = 1, sy = 1, sz = 1, n = 22) => geo(`s${r},${sx},${sy},${sz},${n}`, () => new T.SphereGeometry(r, n, Math.round(n * 0.7)).scale(sx, sy, sz));
+export const box = (w, h, d, r = 0.03) => geo(`b${w},${h},${d},${r}`, () => new T.RoundedBoxGeometry(w, h, d, Math.max(w, h) < 0.12 ? 1 : 2, Math.min(r, w / 2.01, h / 2.01, d / 2.01)));
+export const ball = (r, sx = 1, sy = 1, sz = 1, n = r < 0.03 ? 8 : r < 0.07 ? 12 : r < 0.16 ? 16 : 24) => geo(`s${r},${sx},${sy},${sz},${n}`, () => new T.SphereGeometry(r, n, Math.round(n * 0.7)).scale(sx, sy, sz));
 export const cyl = (r1, r2, h, n = 24) => geo(`c${r1},${r2},${h},${n}`, () => new T.CylinderGeometry(r1, r2, h, n));
-export const pill = (r, l) => geo(`p${r},${l}`, () => new T.CapsuleGeometry(r, l, 5, 12));
+export const pill = (r, l) => geo(`p${r},${l}`, () => new T.CapsuleGeometry(r, l, r < 0.04 ? 3 : 5, r < 0.04 ? 9 : 14));
 export const ring = (r, t, arc = Math.PI * 2, n = 32) => geo(`t${r},${t},${arc},${n}`, () => new T.TorusGeometry(r, t, 10, n, arc));
 export function tube(points, r, n = 24, seg = 8) { return new T.TubeGeometry(new T.CatmullRomCurve3(points.map((p) => new T.Vector3(...p))), n, r, seg); }
 
