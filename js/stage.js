@@ -54,7 +54,7 @@ export class Stage {
     const map = {};
     names.forEach((n, i) => {
       const x = i % cols, y = Math.floor(i / cols), who = all[n]; for (const k in all) all[k].root.visible = who ? k === n : k === 'mute';
-      if (who) { who.act = null; who.mood = n === 'mute' ? 'worry' : 'happy'; for (let k = 0; k < 20; k++) who.tick(0.05); cam.position.set(0, 1.62, 2.35); cam.lookAt(0, 1.6, 0); }
+      if (who) { who.act = null; who.t = 0; who.mood = n === 'mute' ? 'worry' : 'happy'; for (let k = 0; k < 20; k++) who.tick(0.05); cam.position.set(0, 1.62, 2.35); cam.lookAt(0, 1.6, 0); }
       else { zip.mood = 'ok'; zip.gesture(n); for (let k = 0; k < 22; k++) zip.tick(0.03); cam.position.set(0, 1.55, 3.1); cam.lookAt(0, 1.5, 0); }
       const Y = (rows - 1 - y) * size; r.setViewport(x * size, Y, size, size); r.setScissor(x * size, Y, size, size); r.render(sc, cam);
       map[n] = `background-position:${x / (cols - 1) * 100}% ${y / (rows - 1) * 100}%`;
@@ -81,7 +81,7 @@ export class Stage {
     else if (this.mode === 'deaf') { p = V(1.86, 1.84, -0.9); l = V(-0.95 + mx * 0.5 * k, 1.3 - my * 0.3 * k, 0.12 - mx * 0.5 * k); f = 57; }
     else if (this.mode === 'mute') { p = V(-2.5, 1.86, -0.1); l = V(0.6 - mx * 0.1 * k, 1.36 - my * 0.2 * k, -0.35 + mx * 0.3 * k); f = 52; s = 0.24; }
     else if (this.mode === 'blind') { const n = b.normal(); l = b.toWorld(0, 0.04, 0); p = l.clone().addScaledVector(n, 1.62); f = 50; }
-    else { const t = this.calm ? 0 : this.t; p = V(0.3 + mx * 0.9 * k + Math.sin(t * 0.3) * 0.15, 2.05 - my * 0.35 * k, 2.95); l = V(-0.18, 1.36, -1.3); f = 50; if (this.mode === 'menu') { s = -0.165; p.z = 3.7; p.y += 0.35; l.y = 1.22; } if (this.mode === 'crew') { p.y -= 0.1; l.y = 1.02; p.z += 0.35; } }
+    else { const t = this.calm ? 0 : this.t; p = V(0.3 + mx * 0.9 * k + Math.sin(t * 0.3) * 0.15, 2.05 - my * 0.35 * k, 2.95); l = V(-0.18, 1.36, -1.3); f = 50; if (this.mode === 'menu') { s = -0.19; p.z = 4.25; p.y += 0.4; l.y = 1.22; } if (this.mode === 'crew') { p.y -= 0.1; l.y = 1.02; p.z += 0.35; } }
     return { p, l, f, s };
   }
 

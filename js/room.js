@@ -51,21 +51,38 @@ export class Room {
   }
 
   // ---------- getting into a room ----------
+  // Join strangers if there are any; otherwise open a public room and wait in it.
+  // Resolves to false when the matchmaking service can't be reached.
   async quick(want, level) {
-    const until = Date.now() + 9000;
+    const until = Date.now() + 12000; this.want = [want, level];
     for (let i = 1; i <= PUBLIC_ROOMS && Date.now() < until; i++) {
-      if (this.closed) return;
+      if (this.closed) return true;
       try {
         const p = await openPeer(PREFIX + 'pub' + i);
-        if (this.closed) return p.destroy();
-        this.pub = true; this.code = 'pub' + i; this.host(p, want, level, 'game');
-        return;
+        if (this.closed) { p.destroy(); return true; }
+        this.pub = true; this.code = 'pub' + i; this.host(p, want, level, 'queue');
+        return true;
       } catch (e) {
         if (e.message !== 'unavailable-id') break;
-        if (await this.join('pub' + i, want, 4000).catch(() => false)) return;
+        if (await this.join('pub' + i, want, 4000).catch(() => false)) return true;
       }
     }
-    if (!this.closed) this.host(null, want, level, 'game');
+    return this.closed;
+  }
+  // Waiting alone in a later room? Maybe somebody has turned up in an earlier one.
+  async requeue() {
+    clearInterval(this.loop); const p = this.peer; this.peer = null; this.code = null; p?.destroy();
+    if (!await this.quick(...this.want)) this.cb.offline?.();
+  }
+
+  // How long until a public match starts: soon with two players, at once with three, never alone.
+  queue(dt) {
+    const n = this.conns.size + 1, was = this.startIn;
+    if (n < 2) this.startIn = null;
+    else if (n >= 3) this.startIn = Math.min(this.startIn ?? 4, 4);
+    else this.startIn ??= 15;
+    if (this.startIn !== null) { this.startIn -= dt; if (this.startIn <= 0) { this.startIn = null; this.startLevel(this.level); } }
+    else { this.alone = was === null ? (this.alone || 0) + dt : 0; if (this.alone > 14 && this.code !== 'pub1' && this.want) { this.alone = Math.random() * -6; this.requeue(); } }
   }
 
   // Play alone with bots; invite() opens the same room to friends later.
@@ -110,7 +127,7 @@ export class Room {
 
   // ---------- host ----------
   host(peer, seat, level, mode, state) {
-    this.isHost = true; this.peer = peer; this.id = 'host'; this.mode = mode; this.level = level;
+    this.isHost = true; this.peer = peer; this.id = 'host'; this.mode = mode; this.level = level; this.startIn = null; this.alone = 0;
     this.up = null; this.conns.clear();
     this.seats = { deaf: null, mute: null, blind: null };
     this.seats[seat] = { id: 'host', name: this.name };
@@ -146,6 +163,7 @@ export class Room {
     if (this.mode === 'game' && this.sim && !(this.paused && !this.conns.size)) {
       while (dt > 0) { const d = Math.min(dt, 1 / 30); this.sim.tick(d); this.bots.tick(d); dt -= d; }
     }
+    if (this.mode === 'queue') this.queue(dt);
     for (const [id, c] of this.conns) if (Date.now() - c.heard > 15000) this.drop(id);
     if (this.sinceSnap > 0.12) this.snap();
   }
@@ -173,7 +191,7 @@ export class Room {
     if (r) {
       const n = this.seats[r].name; this.seats[r] = null;
       if (r === 'blind') this.sim?.release();
-      this.toAll({ t: 'note', x: `${n} left. A bot took over.` });
+      this.toAll({ t: 'note', x: this.mode === 'queue' ? `${n} left.` : `${n} left. A bot took over.` });
     }
     this.snap();
   }
@@ -186,7 +204,7 @@ export class Room {
   roleOf(id) { return ROLES.find((r) => this.seats[r]?.id === id); }
   snap() {
     this.sinceSnap = 0;
-    this.toAll({ t: 'snap', mode: this.mode, seats: this.seats, level: this.level, state: this.sim?.state || null });
+    this.toAll({ t: 'snap', mode: this.mode, seats: this.seats, level: this.level, go: this.startIn, state: this.sim?.state || null });
   }
   toAll(m) {
     for (const c of this.conns.values()) if (c.open) c.send(m);
@@ -211,6 +229,7 @@ export class Room {
     else if (role === 'deaf' && live && m.t === 'focus' && sim.state.mods[m.i]) { sim.state.focus = m.i; this.sinceSnap = 1; }
     else if (m.t === 'seat' && !live && ROLES.includes(m.r) && role && !this.seats[m.r]) { this.seats[m.r] = this.seats[role]; this.seats[role] = null; this.snap(); }
     else if (m.t === 'next' && this.mode === 'game' && sim && !live) this.startLevel(this.level + (sim.state.phase === 'won' ? 1 : 0));
+    else if (m.t === 'go' && role && this.mode === 'queue' && this.conns.size) this.startIn = Math.min(this.startIn ?? 3, 3);
     else if (id === 'host' && m.t === 'level' && this.mode === 'lobby') { this.level = m.i; this.snap(); }
     else if (id === 'host' && m.t === 'lobby' && !live) { this.mode = 'lobby'; this.level = m.i ?? this.level; this.sim = null; this.snap(); }
     else if (id === 'host' && m.t === 'start' && this.mode === 'lobby') this.startLevel(this.level);
@@ -226,7 +245,7 @@ export class Room {
   }
   receive(m) {
     if (this.closed) return;
-    if (m.t === 'snap') { this.last = m; if (!this.isHost) { this.seats = m.seats; this.mode = m.mode; this.level = m.level; } }
+    if (m.t === 'snap') { this.last = m; if (!this.isHost) { this.seats = m.seats; this.mode = m.mode; this.level = m.level; this.startIn = m.go; } }
     this.cb.msg(m);
   }
 
@@ -249,6 +268,7 @@ export class Room {
     for (let i = 0; i < 4 && !p && !this.closed; i++) { p = await openPeer(PREFIX + code).catch(() => null); if (!p) await later(900); }
     if (this.closed) return p?.destroy();
     this.moving = false; this.cb.status('');
+    if (!p && mode === 'queue') return this.cb.offline?.();
     this.host(p, me, last?.level || 0, mode, state);
   }
 
