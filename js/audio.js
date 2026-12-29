@@ -3,14 +3,15 @@ let ctx, master, muff, vol = 1, forced = false;
 let userMute = false;
 try { userMute = localStorage.getItem('mm-mute') === '1'; } catch { /* storage blocked in some iframes */ }
 
-export function wake() {
+export function wake() { context()?.resume().catch(() => {}); }
+export function context() {
   if (!ctx) {
     const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
+    if (!AC) return null;
     ctx = new AC(); master = ctx.createGain(); muff = ctx.createBiquadFilter();
     muff.type = 'lowpass'; muff.frequency.value = 20000; muff.connect(master); master.connect(ctx.destination); level();
   }
-  if (ctx.state !== 'running') ctx.resume().catch(() => {});
+  return ctx;
 }
 const level = () => { if (master) master.gain.value = userMute || forced ? 0 : 0.5 * vol; };
 export const isMuted = () => userMute || forced;

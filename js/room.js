@@ -47,7 +47,7 @@ export class Room {
   // cb: { msg(m), lost(reason), status(text) }
   constructor(name, cb) {
     this.name = cleanName(name); this.cb = cb; this.conns = new Map(); this.closed = false; this.paused = false;
-    this.seats = { what: null, hush: null, bump: null }; this.isHost = false; this.code = null; this.pub = false;
+    this.seats = { what: null, hush: null, bump: null }; this.isHost = false; this.code = null; this.pub = false; this.talk = true;
   }
 
   // ---------- getting into a room ----------
@@ -169,10 +169,15 @@ export class Room {
     this.snap();
   }
 
+  // Everyone else in the room, by the id they can be called on.
+  others() {
+    return ROLES.filter((r) => this.seats[r] && this.seats[r].id !== this.id)
+      .map((role) => ({ role, name: this.seats[role].name, id: this.seats[role].id === 'host' ? PREFIX + this.code : this.seats[role].id }));
+  }
   roleOf(id) { return ROLES.find((r) => this.seats[r]?.id === id); }
   snap() {
     this.sinceSnap = 0;
-    this.toAll({ t: 'snap', mode: this.mode, seats: this.seats, level: this.level, state: this.sim?.state || null });
+    this.toAll({ t: 'snap', mode: this.mode, seats: this.seats, level: this.level, talk: this.talk, state: this.sim?.state || null });
   }
   toAll(m) {
     for (const c of this.conns.values()) if (c.open) c.send(m);
@@ -199,6 +204,7 @@ export class Room {
     else if (m.t === 'seat' && !live && ROLES.includes(m.r) && role && !this.seats[m.r]) { this.seats[m.r] = this.seats[role]; this.seats[role] = null; this.snap(); }
     else if (m.t === 'next' && this.mode === 'game' && sim && !live) this.startLevel(this.level + (sim.state.phase === 'won' ? 1 : 0));
     else if (id === 'host' && m.t === 'level' && this.mode === 'lobby') { this.level = m.i; this.snap(); }
+    else if (id === 'host' && m.t === 'talk' && !live) { this.talk = !this.talk; this.snap(); }
     else if (id === 'host' && m.t === 'start' && this.mode === 'lobby') this.startLevel(this.level);
     else if (id === 'host' && m.t === 'shuffle' && !live) {
       const s = ROLES.map((r) => this.seats[r]); ROLES.forEach((r, i) => { this.seats[r] = s[(i + 1) % 3]; }); this.snap();
@@ -212,7 +218,7 @@ export class Room {
   }
   receive(m) {
     if (this.closed) return;
-    if (m.t === 'snap') { this.last = m; if (!this.isHost) { this.seats = m.seats; this.mode = m.mode; this.level = m.level; } }
+    if (m.t === 'snap') { this.last = m; if (!this.isHost) { this.seats = m.seats; this.mode = m.mode; this.level = m.level; this.talk = m.talk !== false; } }
     this.cb.msg(m);
   }
 

@@ -1,3 +1,4 @@
+[hidden] { display: none !important; }
 @font-face { font-family: Lilita; src: url(../fonts/lilita.woff2) format('woff2'); font-display: block; }
 @font-face { font-family: Fredoka; font-weight: 500; src: url(../fonts/fredoka-500.woff2) format('woff2'); }
 @font-face { font-family: Fredoka; font-weight: 700; src: url(../fonts/fredoka-700.woff2) format('woff2'); }
@@ -124,10 +125,24 @@ button { cursor: pointer; border: 0; background: none; touch-action: manipulatio
 .order div span { color: #b3261e; margin-right: 14px; }
 
 /* overlays */
-.over { inset: 0; background: #140d20e0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; z-index: 20; }
+.over { inset: 0; background: #140d20e0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; z-index: 20; }
 .over h2 { font: 400 84px/1 Lilita; color: var(--mango); -webkit-text-stroke: 10px var(--ink); paint-order: stroke fill; }
 .over h2.bad { color: var(--coral); }
 .over p { font-size: 24px; max-width: 900px; }
+.btn.sq { width: 50px; height: 46px; padding: 5px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.btn.sq svg { width: 32px; height: 32px; flex: none; }
+.voice { display: flex; gap: 8px; align-items: center; }
+.voice[hidden] { display: none; }
+.btn.mic { background: var(--cream); }
+.btn.mic.big { width: auto; padding: 5px 16px 5px 10px; }
+.btn.mic.on { background: var(--leaf); }
+.btn.mic.gag { background: #8d7fb0; }
+.btn.mic.loud, .tag-p.loud { outline: 5px solid #fff; }
+.tag-p { padding: 6px 12px; border-radius: 12px; background: var(--dusk); border: 4px solid var(--ink); font-weight: 700; font-size: 18px; }
+.tag-p.loud { background: var(--leaf); color: var(--ink); }
+.tag-p.off { opacity: .55; text-decoration: line-through; }
+.over .rule { font-size: 20px; color: #d9cdf2; margin: -6px 0; }
+.over { gap: 16px; }
 .seats { display: flex; gap: 20px; }
 .seat { width: 250px; height: 270px; border-radius: 24px; background: var(--dusk); border: 5px solid var(--ink); position: relative; padding: 0; overflow: hidden; }
 .seat .monkey { width: 200px; height: 200px; }

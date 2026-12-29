@@ -4,6 +4,7 @@ import { icon, glyph, Monkey, CAST, COVER, readPose, poseArms, crate, moduleSVG,
 import { Room, ROLES, SAY, cleanCode, cleanName } from './room.js';
 import * as audio from './audio.js';
 import * as portal from './portal.js';
+import { Voice } from './voice.js';
 
 const { sfx } = audio;
 const stage = document.getElementById('stage');
@@ -34,7 +35,61 @@ function toast(text, ms = 2600) {
 }
 const addMonkey = (r, opt) => { const m = new Monkey(r, opt); monkeys.push(m); return m; };
 const btn = (label, cls, fn) => { const b = h(`<button class="btn ${cls}"></button>`); b.textContent = label; b.onclick = () => { audio.wake(); sfx.ui(); fn(b); }; return b; };
-const muteBtn = () => btn(audio.isMuted() ? 'Sound: off' : 'Sound: on', 'small alt', (b) => { audio.toggleMute(); b.textContent = audio.isMuted() ? 'Sound: off' : 'Sound: on'; });
+const SOUND = { on: '<path d="M12 38h18l24-20v64L30 62H12z" fill="currentColor"/><path d="M66 34q14 16 0 32M78 22q26 28 0 56" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round"/>', off: '<path d="M12 38h18l24-20v64L30 62H12z" fill="currentColor"/><path d="M66 38l24 24M90 38L66 62" stroke="currentColor" stroke-width="9" stroke-linecap="round"/>' };
+const MIC = '<rect x="35" y="8" width="30" height="50" rx="15" fill="currentColor"/><path d="M20 44q0 30 30 30t30-30M50 74v18M34 92h32" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round"/>', SLASH = '<path d="M14 14l72 72" stroke="#ff4d4d" stroke-width="12" stroke-linecap="round"/>';
+const sign = (inner) => `<svg viewBox="0 0 100 100" aria-hidden="true">${inner}</svg>`;
+const muteBtn = () => {
+  const draw = () => { const off = audio.isMuted(); b.innerHTML = sign(off ? SOUND.off : SOUND.on); b.ariaLabel = b.title = off ? 'Turn game sound on' : 'Turn game sound off'; };
+  const b = btn('', 'small alt sq', () => { audio.toggleMute(); draw(); }); draw(); return b;
+};
+
+// ---------- voice ----------
+const voice = new Voice(() => drawVoice());
+const voiceUI = new Set();
+const canTalk = () => voice.allowed && room && !room.pub && room.code && room.peer;
+async function toggleMic() {
+  if (!canTalk()) return;
+  audio.wake(); const err = await voice.setMic(!voice.on);
+  if (err) toast(err, 5000); else if (voice.on && !voice.heard() && state?.phase === 'play' && room.mode === 'game' && voice.others.length) toast(`Mic is on, but ${CAST[role].name} stays quiet until the bomb is done.`, 4000);
+}
+// Mic button plus one tag per friend: it lights up when they talk, and tapping it mutes them for you.
+function voiceBox(big) {
+  const el = h('<div class="voice"></div>'), mic = btn('', `small sq mic${big ? ' big' : ''}`, toggleMic), tags = new Map();
+  el.append(mic); let sig = '';
+  const draw = () => {
+    el.hidden = !canTalk(); if (el.hidden) return;
+    const gagged = voice.on && !voice.heard() && voice.others?.length, s = `${voice.on}${gagged}${voice.busy}`;
+    if (s !== sig) {
+      sig = s; mic.innerHTML = sign(MIC + (voice.on ? '' : SLASH)) + (big ? `<span>${voice.on ? 'Mic is on' : 'Turn on mic'}</span>` : '');
+      mic.classList.toggle('on', voice.on && !gagged); mic.classList.toggle('gag', !!gagged);
+      mic.ariaLabel = mic.title = voice.on ? 'Turn mic off (V)' : 'Turn mic on (V)';
+    }
+    mic.classList.toggle('loud', voice.on && !gagged && voice.level > 0.015);
+    const now = room.others();
+    for (const [id, t] of tags) if (!now.some((o) => o.id === id)) { t.remove(); tags.delete(id); }
+    for (const o of now) {
+      let t = tags.get(o.id);
+      if (!t) { t = h('<button class="tag-p"></button>'); t.onclick = () => voice.mutePerson(o.id, !voice.muted.has(o.id)); tags.set(o.id, t); el.append(t); }
+      const off = voice.muted.has(o.id), text = big ? o.name : CAST[o.role].name;
+      if (t.textContent !== text) t.textContent = text;
+      t.classList.toggle('off', off); t.classList.toggle('loud', !off && voice.talking(o.id));
+      t.title = `${o.name}: tap to ${off ? 'unmute' : 'mute'}`; t.ariaLabel = t.title; t.ariaPressed = String(off);
+    }
+  };
+  draw(); voiceUI.add({ el, draw }); return el;
+}
+function drawVoice() {
+  for (const v of voiceUI) if (v.el.isConnected) v.draw(); else if (v.seen) voiceUI.delete(v);
+  for (const v of voiceUI) if (v.el.isConnected) v.seen = true;
+}
+function syncVoice() {
+  if (!canTalk() || !role) return;
+  voice.sync({ peer: room.peer, me: role, others: room.others(), playing: room.mode === 'game' && state?.phase === 'play', whatTalks: room.talk });
+}
+setInterval(() => {
+  drawVoice();
+  if (canTalk()) for (const o of room.others()) if (voice.talking(o.id) && !voice.muted.has(o.id)) view?.voice?.(o.role);
+}, 120);
 
 // ---------- title ----------
 const BLURB = {
@@ -45,7 +100,7 @@ const BLURB = {
 function clear() { stage.replaceChildren(h('<div id="flash"></div>')); monkeys = []; view = null; overlay = null; }
 
 function title(msg) {
-  room?.close(); room = null; role = null; state = null; lastPhase = null; portal.gameplay(false); portal.leftRoom(); audio.deafen(false);
+  voice.leave(); room?.close(); room = null; role = null; state = null; lastPhase = null; portal.gameplay(false); portal.leftRoom(); audio.deafen(false);
   clear();
   const leaf = (x, y, r, s, c) => `<path transform="translate(${x} ${y}) rotate(${r}) scale(${s})" d="M0 0q60-70 190-50q-20 34-52 38q20 10 24 30q-40 6-62-8q0 22-14 34q-26-8-34-28q-18 10-52-16z" fill="${c}"/>`;
   const el = h(`<div id="title"><svg class="bg" viewBox="0 0 1280 720" aria-hidden="true"><rect width="1280" height="720" fill="#45306b"/><circle cx="640" cy="330" r="330" fill="#f7a072"/><circle cx="640" cy="330" r="262" fill="#ffd08a"/>
@@ -75,7 +130,7 @@ function wait(text) {
   o.querySelector('h2').textContent = text; o.append(btn('Cancel', 'alt', () => title())); stage.append(o);
 }
 function newRoom() {
-  room?.close(); role = null; state = null; lastPhase = null;
+  voice.leave(); room?.close(); role = null; state = null; lastPhase = null;
   const r = new Room(myName, { msg: (m) => { if (r === room) onMsg(m); }, status: (t) => toast(t, 9000) });
   room = r; return r;
 }
@@ -102,6 +157,7 @@ function onMsg(m) {
   if (m.t === 'snap') {
     const was = role, wasSeed = state?.seed;
     seats = m.seats; state = m.state; role = room.roleOf(room.id) || role;
+    syncVoice();
     if (m.mode === 'lobby') { portal.gameplay(false); return lobby(); }
     if (!state) return;
     if (!view || was !== role || wasSeed !== state.seed || view.seed !== state.seed) startView();
@@ -163,9 +219,15 @@ function lobby() {
   }));
   const start = btn('Start', '', () => room.send({ t: 'start' })), note = h('<p>Waiting for the host to start</p>');
   a2.append(start, note, btn('Leave', 'alt', () => title()));
-  el.append(row.wrap, a1, a2);
+  const a3 = h('<div class="acts"></div>'), rule = h('<p class="rule"></p>');
+  const flip = btn('', 'small alt', () => room.send({ t: 'talk' }));
+  a3.append(voiceBox(true), flip);
+  el.append(row.wrap, a3, rule, a1, a2);
   showOver(el, () => {
-    row.sync(); announce();
+    row.sync(); announce(); drawVoice();
+    flip.hidden = !room.isHost || !canTalk(); flip.textContent = `What's voice: ${room.talk ? 'on' : 'off'}`;
+    rule.hidden = !canTalk();
+    rule.textContent = `During a bomb: Hush can't talk. What only hears mumbling${room.talk ? '' : ', and can only mime and poke'}. After it, everyone can.`;
     lv.textContent = `Level ${room.level + 1}: ${levelDef(room.level, 1).name}`;
     start.hidden = prev.hidden = next.hidden = !room.isHost; note.hidden = room.isHost;
     prev.disabled = room.level <= 0; next.disabled = room.level >= best;
@@ -206,12 +268,12 @@ function result(seed) {
   const row = seatRow(), acts = h('<div class="acts"></div>');
   acts.append(btn(won ? 'Next bomb' : 'Try again', '', async (b) => {
     b.disabled = true;
-    if (++sinceAd >= 3) { sinceAd = 0; await portal.adBreak(() => audio.forceMute(true), () => audio.forceMute(false)); }
+    if (++sinceAd >= 3) { sinceAd = 0; await portal.adBreak(() => { audio.forceMute(true); voice.silenceAll(true); }, () => { audio.forceMute(false); voice.silenceAll(false); }); }
     room?.send({ t: 'next' });
   }));
   if (room.isHost) acts.append(btn('Rotate monkeys', 'alt', () => room.send({ t: 'shuffle' })));
   acts.append(btn('Leave', 'alt', () => title()));
-  el.append(row.wrap, h('<p>Tap a bot to swap places with it</p>'), acts);
+  el.append(row.wrap, voiceBox(true), h('<p>Tap a bot to swap places with it</p>'), acts);
   showOver(el, row.sync); row.sync();
   monkeys.slice(-3).forEach((m) => { if (won) m.setArms(poseArms('22')); });
 }
@@ -261,7 +323,7 @@ function startView() {
   view = { what: whatView, hush: hushView, bump: bumpView }[role]();
   view.seed = state.seed;
   const hud = h(`<div id="hud"><span class="lvl"></span><span class="strikes">${'<i>X</i>'.repeat(MAX_STRIKES)}</span><span class="sp"></span><span id="clock"></span><span class="sp"></span></div>`);
-  if (!room.pub && room.code && room.peer) { const c = h('<span></span>'); c.textContent = 'Room ' + room.code; hud.append(c); }
+  if (canTalk()) { const c = h('<span></span>'); c.textContent = room.code; c.title = 'Room code'; hud.append(c, voiceBox()); }
   hud.append(muteBtn(), btn('Leave', 'small alt', () => title()));
   hud.querySelector('.lvl').textContent = `${state.level + 1}. ${state.name}`;
   const hint = h('<div id="hint"></div>');
@@ -345,7 +407,8 @@ function whatView() {
       if (r === 'bump') { popTok = '?'; pop = 1.3; } // What only sees that Bump is talking
     },
     arms(r, a) { if (r === 'hush') { side.pal.fx = null; side.pal.propG.innerHTML = ''; side.pal.setArms(a); } },
-    event() {}, key(e) {
+    event() {}, voice(r) { if (r === 'bump' && pop < 0.3) { popTok = '?'; pop = 0.6; } },
+    key(e) {
       const k = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', ' ': 'go', h: 'hold', x: 'stop' }[e.key];
       if (k && !e.repeat) { say('t:' + k); return true; }
     },
@@ -387,6 +450,7 @@ function hushView() {
   const about = () => open;
   show(state.mods[state.focus].type);
   return {
+    voice(r) { if (r === 'what') side.pal.talkT = 0.25; },
     about, sync: side.sync, frame() {},
     tok(r, v) {
       if (r === 'what' && v[0] !== 't') {
@@ -477,6 +541,7 @@ function bumpView() {
   };
 }
 
+addEventListener('keydown', (e) => { if (e.key.toLowerCase() === 'v' && !e.repeat && !e.ctrlKey && !e.metaKey && e.target.tagName !== 'INPUT') toggleMic(); });
 addEventListener('keydown', (e) => { if (view && !overlay && !e.ctrlKey && !e.metaKey && view.key?.(e)) e.preventDefault(); });
 addEventListener('keyup', (e) => view?.keyup?.(e));
 addEventListener('blur', () => view?.blur?.());
@@ -496,9 +561,9 @@ title();
 requestAnimationFrame(frame);
 const asked = cleanCode(new URLSearchParams(location.search).get('room'));
 if (asked.length === 5) joinRoom(asked);
-portal.initPortal({ onMute: audio.forceMute, onJoin: (c) => joinRoom(cleanCode(c)) }).then((p) => {
+portal.initPortal({ onMute: (m) => { audio.forceMute(m); voice.silenceAll(m); }, onNoChat: () => voice.forbid(), onJoin: (c) => joinRoom(cleanCode(c)) }).then((p) => {
   if (p.name) myName = cleanName(p.name);
   if (room) return;
   if (p.room) joinRoom(cleanCode(p.room)); else if (p.instant) makeRoom();
 });
-window.__mm = { get room() { return room; }, get state() { return state; }, get role() { return role; } };
+window.__mm = { voice, get room() { return room; }, get state() { return state; }, get role() { return role; } };

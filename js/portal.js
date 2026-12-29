@@ -2,7 +2,7 @@
 let sdk = null;
 const safe = (f) => { try { return f(); } catch { return undefined; } };
 
-export async function initPortal({ onMute, onJoin }) {
+export async function initPortal({ onMute, onJoin, onNoChat }) {
   await new Promise((done) => {
     const s = document.createElement('script');
     s.src = 'https://sdk.crazygames.com/crazygames-sdk-v3.js';
@@ -17,6 +17,7 @@ export async function initPortal({ onMute, onJoin }) {
     sdk = S;
   } catch { return {}; }
   safe(() => { onMute(!!sdk.game.settings.muteAudio); sdk.game.addSettingsChangeListener((x) => onMute(!!x.muteAudio)); });
+  safe(() => { if (sdk.game.settings.disableChat) onNoChat(); sdk.game.addSettingsChangeListener((x) => x.disableChat && onNoChat()); });
   safe(() => sdk.game.addJoinRoomListener((p) => p?.room && onJoin(p.room)));
   const user = await Promise.resolve(safe(() => sdk.user.getUser())).catch(() => null);
   return { name: user?.username, room: safe(() => sdk.game.inviteParams?.room), instant: !!safe(() => sdk.game.isInstantMultiplayer) };
