@@ -116,3 +116,6 @@ input[type=range]::-moz-range-thumb { width: 2.1rem; height: 2.1rem; border-radi
 .acts { display: flex; justify-content: center; align-items: center; gap: 1rem; margin-top: 1.5rem; } .nm { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 1.2rem; margin-bottom: 1.3rem; font-size: 1.3rem; }
 .still, .still :is(.top, .card, .dock, .panelette, .panel) { animation: none; } #load.gone { opacity: 0; pointer-events: none; }
 #rotate button { font-size: 5vmin; }
+#gate { position: absolute; inset: 0; display: grid; place-items: center; background: radial-gradient(circle at 50% 40%, #a07bff, #6a45f0 60%, #4d28d0); }
+#gate form { display: grid; gap: 1rem; width: 32rem; text-align: center; } #gate img { width: 9rem; height: 9rem; margin: 0 auto; } #gate h2 { margin: 0; } #gate label { text-align: left; font-weight: 700; } #gate .err { margin: 0; }
+#gate .nope { animation: nope .4s; } @keyframes nope { 20%, 60% { transform: translateX(-.8rem); } 40%, 80% { transform: translateX(.8rem); } }

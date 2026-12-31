@@ -29,6 +29,12 @@ No build step. Serve the folder with any web server, for example `npm start`, an
 
 To change the monkeys, edit `art/monkeys.py` and run it with Blender's Python (`pip install bpy`): `python art/monkeys.py`.
 
+## The lock
+
+The game asks for an admin password once per device. Change it with `npm run password -- "new password"`, then publish.
+To open the game to everyone, set `LOCKED` to `false` in `js/lock.js`. The lock keeps visitors out of the site, but it
+is not real secrecy: the code is public, so somebody technical could get around it.
+
 ## Where things are
 
 | File | What it does |
